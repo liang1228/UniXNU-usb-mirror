@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include "XringUsbScreenCore.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void test_crc32(void)
+{
+    const uint8_t vec[] = "123456789";
+    uint32_t c1 = xr_gsc1_crc32(vec, 9u);
+    assert(c1 == 0xCBF43926u);
+
+    uint32_t c2 = xr_gsc1_crc32_update(0u, vec, 4u);
+    c2 = xr_gsc1_crc32_update(c2, vec + 4u, 5u);
+    assert(c2 == 0xCBF43926u);
+}
+
+static void test_calc_dims(void)
+{
+    uint16_t w = 0u, h = 0u;
+    assert(xr_gsc1_calc_dims(3200u, 2136u, 695u, XR_GSC1_MAX_FRAME_BYTES, &w, &h));
+    assert(w == 695u && h == 464u);
+
+    assert(xr_gsc1_calc_dims(3200u, 2136u, 480u, XR_GSC1_MAX_FRAME_BYTES, &w, &h));
+    assert(w == 480u && h == 320u);
+
+    assert(xr_gsc1_calc_dims(3200u, 2136u, 2780u, XR_GSC1_MAX_FRAME_BYTES, &w, &h));
+    assert(w == 1264u && h == 844u);
+    assert((uint32_t)w * (uint32_t)h * 2u <= XR_GSC1_MAX_FRAME_BYTES);
+
+    /* Tight buffer capacity forces proportional shrink */
+    assert(xr_gsc1_calc_dims(3200u, 2136u, 1264u, 100000u, &w, &h));
+    assert((uint32_t)w * (uint32_t)h * 2u <= 100000u);
+    assert(w > 200u && h > 130u);
+
+    /* Portrait source */
+    assert(xr_gsc1_calc_dims(1200u, 2400u, 1200u, 1200u * 2400u * 2u, &w, &h));
+    assert(w == 600u && h == 1200u);
+
+    /* Invalid inputs */
+    assert(!xr_gsc1_calc_dims(0u, 2136u, 695u, XR_GSC1_MAX_FRAME_BYTES, &w, &h));
+    assert(!xr_gsc1_calc_dims(3200u, 0u, 695u, XR_GSC1_MAX_FRAME_BYTES, &w, &h));
+}
+
+static void test_capture_bgra_to_rgb565(void)
+{
+    /* 4x2 BGRA8888 source with stride=20 (padded) */
+    uint8_t src[2 * 20];
+    memset(src, 0, sizeof(src));
+    uint32_t *row0 = (uint32_t *)(void *)(src + 0);
+    uint32_t *row1 = (uint32_t *)(void *)(src + 20);
+    /* Little-endian BGRA8888: 0xAARRGGBB */
+    row0[0] = 0xFFFF0000u; /* Red */
+    row0[1] = 0xFF00FF00u; /* Green */
+    row0[2] = 0xFF0000FFu; /* Blue */
+    row0[3] = 0xFFFFFFFFu; /* White */
+    row1[0] = 0xFF000000u; /* Black */
+    row1[1] = 0xFFFF0000u;
+    row1[2] = 0xFF00FF00u;
+    row1[3] = 0xFF0000FFu;
+
+    uint8_t dst[4 * 2 * 2];
+    uint32_t col_x[XR_GSC1_MAX_WIDTH];
+    uint32_t crc = xr_gsc1_capture_bgra_to_rgb565(src, 4u, 2u, 20u, dst, 4u, 2u, col_x);
+    assert(crc == xr_gsc1_crc32(dst, sizeof(dst)));
+
+    uint16_t px[8];
+    for (size_t i = 0u; i < 8u; ++i) {
+        px[i] = (uint16_t)(dst[i * 2u] | ((uint16_t)dst[i * 2u + 1u] << 8u));
+    }
+    assert(px[0] == 0xF800u);
+    assert(px[1] == 0x07E0u);
+    assert(px[2] == 0x001Fu);
+    assert(px[3] == 0xFFFFu);
+    assert(px[4] == 0x0000u);
+    assert(px[5] == 0xF800u);
+    assert(px[6] == 0x07E0u);
+    assert(px[7] == 0x001Fu);
+}
+
+static void test_pack_no_512_zlp_and_reconstruct(void)
+{
+    /* Test sizes that specifically hit 44 + 468 = 512 and 44 + 980 = 1024 */
+    const uint16_t cases[][2] = {
+        { 234u, 1u },  /* 468 B -> 44 + 468 = 512! */
+        { 490u, 1u },  /* 980 B -> 44 + 980 = 1024! */
+        { 695u, 464u }, /* Full default violin frame: 644,960 B */
+        { 16u, 16u },
+    };
+
+    for (size_t ci = 0u; ci < sizeof(cases) / sizeof(cases[0]); ++ci) {
+        uint16_t w = cases[ci][0];
+        uint16_t h = cases[ci][1];
+        uint32_t total = (uint32_t)w * (uint32_t)h * 2u;
+        uint8_t *frame = (uint8_t *)malloc(total);
+        uint8_t *recon = (uint8_t *)calloc(1u, total);
+        assert(frame && recon);
+        for (uint32_t i = 0u; i < total; ++i) frame[i] = (uint8_t)((i * 37u + ci * 13u) & 0xFFu);
+        uint32_t fcrc = xr_gsc1_crc32(frame, total);
+
+        uint8_t trb[4095];
+        uint32_t off = 0u;
+        uint32_t trb_count = 0u;
+        while (off < total) {
+            size_t n = xr_gsc1_pack_bulk_trb(trb, sizeof(trb), 3u,
+                                             (uint32_t)(ci + 1u), XR_GSC1_FLAG_LIVE,
+                                             w, h, total, fcrc, frame, &off);
+            assert(n > 0u && n <= sizeof(trb));
+            assert((n % XR_USB_HS_MPS) != 0u);
+            ++trb_count;
+
+            /* Parse all packets back out of TRB */
+            size_t pos = 0u;
+            while (pos < n) {
+                assert(pos + XR_GSC1_HEADER_LEN <= n);
+                assert(memcmp(trb + pos, XR_GSC1_MAGIC, XR_GSC1_MAGIC_LEN) == 0);
+                uint32_t p_off = (uint32_t)trb[pos + 24u] | ((uint32_t)trb[pos + 25u] << 8u) |
+                                 ((uint32_t)trb[pos + 26u] << 16u) | ((uint32_t)trb[pos + 27u] << 24u);
+                uint32_t p_sz  = (uint32_t)trb[pos + 28u] | ((uint32_t)trb[pos + 29u] << 8u) |
+                                 ((uint32_t)trb[pos + 30u] << 16u) | ((uint32_t)trb[pos + 31u] << 24u);
+                uint32_t p_crc = (uint32_t)trb[pos + 32u] | ((uint32_t)trb[pos + 33u] << 8u) |
+                                 ((uint32_t)trb[pos + 34u] << 16u) | ((uint32_t)trb[pos + 35u] << 24u);
+                uint32_t h_crc = (uint32_t)trb[pos + 40u] | ((uint32_t)trb[pos + 41u] << 8u) |
+                                 ((uint32_t)trb[pos + 42u] << 16u) | ((uint32_t)trb[pos + 43u] << 24u);
+                assert(h_crc == xr_gsc1_crc32(trb + pos + 8u, 32u));
+                assert(pos + XR_GSC1_HEADER_LEN + p_sz <= n);
+                assert(p_crc == xr_gsc1_crc32(trb + pos + XR_GSC1_HEADER_LEN, p_sz));
+                assert(p_off + p_sz <= total);
+                memcpy(recon + p_off, trb + pos + XR_GSC1_HEADER_LEN, p_sz);
+                pos += XR_GSC1_HEADER_LEN + p_sz;
+            }
+            assert(pos == n);
+        }
+        assert(trb_count > 0u);
+        assert(memcmp(frame, recon, total) == 0);
+        free(frame);
+        free(recon);
+    }
+
+    uint8_t stop_pkt[64];
+    size_t slen = xr_gsc1_build_stop_packet(stop_pkt, sizeof(stop_pkt), 42u);
+    assert(slen == XR_GSC1_HEADER_LEN);
+    assert(memcmp(stop_pkt, XR_GSC1_MAGIC, XR_GSC1_MAGIC_LEN) == 0);
+    assert(stop_pkt[12] == XR_GSC1_FLAG_STOP);
+}
+
+static void test_cmd_parse_and_input_lease(void)
+{
+    XrUsbParsedCmd c;
+    assert(xr_usb_cmd_parse("screen.start", &c) && c.kind == XR_CMD_SCREEN_START);
+    assert(xr_usb_cmd_parse("  screen.stop  ", &c) && c.kind == XR_CMD_SCREEN_STOP);
+    assert(xr_usb_cmd_parse("screen.snapshot", &c) && c.kind == XR_CMD_SCREEN_SNAPSHOT);
+    assert(xr_usb_cmd_parse("screen.configure 960 15", &c) &&
+           c.kind == XR_CMD_SCREEN_CONFIGURE && c.u0 == 960u && c.u1 == 15u);
+    assert(!xr_usb_cmd_parse("screen.configure 100 15", &c));
+    assert(!xr_usb_cmd_parse("screen.configure 960 60", &c));
+    assert(!xr_usb_cmd_parse("screen.configure 960", &c));
+
+    assert(xr_usb_cmd_parse("input.status", &c) && c.kind == XR_CMD_INPUT_STATUS);
+    assert(xr_usb_cmd_parse("input.release", &c) && c.kind == XR_CMD_INPUT_RELEASE);
+    assert(xr_usb_cmd_parse("input.keepalive", &c) && c.kind == XR_CMD_INPUT_KEEPALIVE);
+
+    assert(xr_usb_cmd_parse("input.touch down 32768 65535", &c) &&
+           c.kind == XR_CMD_INPUT_TOUCH && c.u0 == XR_TOUCH_DOWN && c.u1 == 32768u && c.u2 == 65535u);
+    assert(xr_usb_cmd_parse("input.touch move 0 100", &c) &&
+           c.kind == XR_CMD_INPUT_TOUCH && c.u0 == XR_TOUCH_MOVE && c.u1 == 0u && c.u2 == 100u);
+    assert(xr_usb_cmd_parse("input.touch up 10 20", &c) && c.u0 == XR_TOUCH_UP);
+    assert(xr_usb_cmd_parse("input.touch cancel 0 0", &c) && c.u0 == XR_TOUCH_CANCEL);
+    assert(!xr_usb_cmd_parse("input.touch down 65536 0", &c));
+    assert(!xr_usb_cmd_parse("input.touch hover 0 0", &c));
+
+    assert(xr_usb_cmd_parse("input.button home 1", &c) &&
+           c.kind == XR_CMD_INPUT_BUTTON && c.u0 == XR_BTN_MASK_HOME && c.u1 == 1u);
+    assert(xr_usb_cmd_parse("input.button volumeup 0", &c) &&
+           c.u0 == XR_BTN_MASK_VOL_UP && c.u1 == 0u);
+    assert(xr_usb_cmd_parse("input.button volumedown 1", &c) &&
+           c.u0 == XR_BTN_MASK_VOL_DOWN && c.u1 == 1u);
+    assert(xr_usb_cmd_parse("input.button power 1", &c) &&
+           c.u0 == XR_BTN_MASK_POWER && c.u1 == 1u);
+    assert(!xr_usb_cmd_parse("input.button home 2", &c));
+    assert(!xr_usb_cmd_parse("input.button menu 1", &c));
+    assert(!xr_usb_cmd_parse("unknown.cmd", &c));
+
+    XrRemoteInputState st;
+    xr_remote_input_init(&st);
+    uint32_t act = xr_remote_input_apply_touch(&st, XR_TOUCH_DOWN, 65535u, 32768u, 1000000ULL);
+    assert(act == XR_INPUT_ACT_TOUCH_DOWN && st.touch_active && st.touch_x == 32767 && st.touch_y == 16384);
+    assert(xr_remote_input_check_lease(&st, 4999999ULL) == XR_INPUT_ACT_NONE);
+    xr_remote_input_keepalive(&st, 4500000ULL);
+    assert(xr_remote_input_check_lease(&st, 8499999ULL) == XR_INPUT_ACT_NONE);
+
+    act = xr_remote_input_apply_button(&st, XR_BTN_MASK_VOL_UP, 1u, 8500000ULL);
+    assert(act == XR_INPUT_ACT_BUTTONS && st.btn_mask == XR_BTN_MASK_VOL_UP);
+
+    /* Lease expires after 4.0s -> releases BOTH touch and button */
+    act = xr_remote_input_check_lease(&st, 12500000ULL);
+    assert(act == (XR_INPUT_ACT_TOUCH_UP | XR_INPUT_ACT_BUTTONS));
+    assert(!st.touch_active && st.btn_mask == 0u);
+    assert(xr_remote_input_check_lease(&st, 20000000ULL) == XR_INPUT_ACT_NONE);
+}
+
+static void test_remote_contact_id_and_input_mux(void)
+{
+    /* iPadOS 24A446 BackBoardHIDTouchEventProcessor BKTouchContactSet enforces 0 <= pathIndex < 30.
+     * Physical NvtTouchTracker allocates IDs 1..10; remote touch ID must be disjoint and < 30. */
+    assert(XR_BACKBOARD_MAX_PATH_INDEX == 30);
+    assert(XR_PHYS_TOUCH_MAX_ID == 10);
+    assert(XR_REMOTE_TOUCH_CONTACT_ID >= 1);
+    assert(XR_REMOTE_TOUCH_CONTACT_ID > XR_PHYS_TOUCH_MAX_ID);
+    assert(XR_REMOTE_TOUCH_CONTACT_ID < XR_BACKBOARD_MAX_PATH_INDEX);
+
+    XrTouchMuxState tmux;
+    xr_touch_mux_init(&tmux);
+
+    int ids[XR_TOUCH_MUX_MAX_SLOTS];
+    int xs[XR_TOUCH_MUX_MAX_SLOTS];
+    int ys[XR_TOUCH_MUX_MAX_SLOTS];
+
+    /* 1. Remote touch alone */
+    int rid = XR_REMOTE_TOUCH_CONTACT_ID;
+    int rx = 20643, ry = 3277;
+    xr_touch_mux_update_remote(&tmux, 1u, &rid, &rx, &ry);
+    unsigned n = xr_touch_mux_collect(&tmux, ids, xs, ys, XR_TOUCH_MUX_MAX_SLOTS);
+    assert(n == 1u && ids[0] == XR_REMOTE_TOUCH_CONTACT_ID && xs[0] == 20643 && ys[0] == 3277);
+
+    /* 2. Concurrent physical touch must NOT clobber remote touch */
+    int pids[2] = { 1, 2 };
+    int pxs[2] = { 1000, 2000 };
+    int pys[2] = { 3000, 4000 };
+    xr_touch_mux_update_phys(&tmux, 2u, pids, pxs, pys);
+    n = xr_touch_mux_collect(&tmux, ids, xs, ys, XR_TOUCH_MUX_MAX_SLOTS);
+    assert(n == 3u);
+    assert(ids[0] == 1 && xs[0] == 1000 && ys[0] == 3000);
+    assert(ids[1] == 2 && xs[1] == 2000 && ys[1] == 4000);
+    assert(ids[2] == XR_REMOTE_TOUCH_CONTACT_ID && xs[2] == 20643 && ys[2] == 3277);
+
+    /* 3. Physical lift must keep active remote touch alive */
+    xr_touch_mux_update_phys(&tmux, 0u, NULL, NULL, NULL);
+    n = xr_touch_mux_collect(&tmux, ids, xs, ys, XR_TOUCH_MUX_MAX_SLOTS);
+    assert(n == 1u && ids[0] == XR_REMOTE_TOUCH_CONTACT_ID);
+
+    /* 4. Remote lift while physical touch is active must keep physical touch alive */
+    xr_touch_mux_update_phys(&tmux, 1u, pids, pxs, pys);
+    xr_touch_mux_update_remote(&tmux, 0u, NULL, NULL, NULL);
+    n = xr_touch_mux_collect(&tmux, ids, xs, ys, XR_TOUCH_MUX_MAX_SLOTS);
+    assert(n == 1u && ids[0] == 1 && xs[0] == 1000 && ys[0] == 3000);
+
+    /* 5. Full 10 physical contacts + 1 remote contact clamps safely to 10 slots */
+    int ten_ids[10], ten_xs[10], ten_ys[10];
+    for (int i = 0; i < 10; ++i) {
+        ten_ids[i] = i + 1;
+        ten_xs[i] = i * 100;
+        ten_ys[i] = i * 200;
+    }
+    xr_touch_mux_update_phys(&tmux, 10u, ten_ids, ten_xs, ten_ys);
+    xr_touch_mux_update_remote(&tmux, 1u, &rid, &rx, &ry);
+    n = xr_touch_mux_collect(&tmux, ids, xs, ys, XR_TOUCH_MUX_MAX_SLOTS);
+    assert(n == XR_TOUCH_MUX_MAX_SLOTS);
+
+    /* 6. Physical + remote button OR-merge without clobbering */
+    XrButtonMuxState bmux;
+    xr_btn_mux_init(&bmux);
+    assert(xr_btn_mux_update_phys(&bmux, XR_BTN_MASK_VOL_UP) == XR_BTN_MASK_VOL_UP);
+    assert(xr_btn_mux_update_remote(&bmux, XR_BTN_MASK_HOME) == (XR_BTN_MASK_VOL_UP | XR_BTN_MASK_HOME));
+    assert(xr_btn_mux_update_phys(&bmux, 0u) == XR_BTN_MASK_HOME);
+    assert(xr_btn_mux_update_remote(&bmux, 0u) == 0u);
+}
+
+static void emit_interop_stream(const char *path)
+{
+    FILE *fp = fopen(path, "wb");
+    assert(fp != NULL);
+
+    /* Interleave normal console log lines + a 64x48 live frame + a 32x24 snapshot + stop packet */
+    const char *log0 = "GIULIA INPUT: available=1 touch=1 keyboard=0 buttons=1\r\n"
+                       "[VIOLIN_USB_LOG] before frame\r\n";
+    fwrite(log0, 1u, strlen(log0), fp);
+
+    /* Create a 128x96 BGRA gradient image and downscale to 64x48 */
+    const uint32_t sw = 128u, sh = 96u;
+    uint8_t *src = (uint8_t *)malloc(sw * sh * 4u);
+    assert(src != NULL);
+    for (uint32_t y = 0u; y < sh; ++y) {
+        for (uint32_t x = 0u; x < sw; ++x) {
+            uint8_t *p = src + (y * sw + x) * 4u;
+            p[0] = (uint8_t)((x * 2u) & 0xFFu);        /* B */
+            p[1] = (uint8_t)((y * 2u) & 0xFFu);        /* G */
+            p[2] = (uint8_t)(((x + y) * 2u) & 0xFFu);  /* R */
+            p[3] = 0xFFu;
+        }
+    }
+
+    uint16_t dw = 64u, dh = 48u;
+    uint32_t total = (uint32_t)dw * (uint32_t)dh * 2u;
+    uint8_t *rgb = (uint8_t *)malloc(total);
+    uint32_t col_x[XR_GSC1_MAX_WIDTH];
+    assert(rgb != NULL);
+    uint32_t fcrc = xr_gsc1_capture_bgra_to_rgb565(src, sw, sh, sw * 4u, rgb, dw, dh, col_x);
+
+    uint8_t trb[4095];
+    uint32_t off = 0u;
+    int injected_mid = 0;
+    while (off < total) {
+        size_t n = xr_gsc1_pack_bulk_trb(trb, sizeof(trb), 3u, 1u, XR_GSC1_FLAG_LIVE,
+                                         dw, dh, total, fcrc, rgb, &off);
+        assert(n > 0u && (n % XR_USB_HS_MPS) != 0u);
+        fwrite(trb, 1u, n, fp);
+        if (!injected_mid) {
+            const char *mid = "[VIOLIN_USB_LOG] mid-frame interleaved log\r\n";
+            fwrite(mid, 1u, strlen(mid), fp);
+            injected_mid = 1;
+        }
+    }
+
+    uint8_t stop_pkt[XR_GSC1_HEADER_LEN];
+    size_t slen = xr_gsc1_build_stop_packet(stop_pkt, sizeof(stop_pkt), 2u);
+    assert(slen == XR_GSC1_HEADER_LEN);
+    fwrite(stop_pkt, 1u, slen, fp);
+
+    const char *log1 = "GIULIA SCREEN: stopped\r\n";
+    fwrite(log1, 1u, strlen(log1), fp);
+
+    free(rgb);
+    free(src);
+    fclose(fp);
+}
+
+int main(int argc, char **argv)
+{
+    test_crc32();
+    test_calc_dims();
+    test_capture_bgra_to_rgb565();
+    test_pack_no_512_zlp_and_reconstruct();
+    test_cmd_parse_and_input_lease();
+    test_remote_contact_id_and_input_mux();
+    if (argc == 3 && strcmp(argv[1], "--emit-stream") == 0) {
+        emit_interop_stream(argv[2]);
+    }
+    printf("PASS: test_xring_usb_screen_core (all assertions passed)\n");
+    return 0;
+}
