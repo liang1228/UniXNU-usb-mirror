@@ -258,19 +258,39 @@ int main(void)
     assert((bin->ctrl & XR_DWC3_TRB_CTRL_IOC) != 0u);
     assert(xring_dwc3_cdc_try_tx(&cdc, tx_buf, 10u) == 0u); /* Busy */
     bin->size = 0u; /* Hardware writes 0 residual on full completion */
-    push_evt(&f, mk_depevt(XR_CDC_PEP_BULK_IN, XR_DWC3_DEPEVT_XFERCOMPLETE, 0u));
+    /* Normal DWC3 XferComplete sets IOC (bit 2) | LST (bit 3) — must NOT increment tx_evt_errors! */
+    push_evt(&f, mk_depevt(XR_CDC_PEP_BULK_IN, XR_DWC3_DEPEVT_XFERCOMPLETE,
+                           XR_DWC3_DEPEVT_STATUS_IOC | XR_DWC3_DEPEVT_STATUS_LST));
     assert(xring_dwc3_cdc_poll(&cdc, 8u) == 1u);
     assert(!cdc.bulk_in_busy && cdc.tx_packets == 1u && cdc.tx_bytes == 511u);
     assert(cdc.tx_short_completions == 0u && cdc.tx_evt_errors == 0u);
 
-    /* 7b. Bulk IN residual & event status accounting (detect short/error completions) */
+    /* 7b. Bulk IN residual & event status accounting (detect short/BUSERR completions) */
     uint32_t sent2 = xring_dwc3_cdc_try_tx(&cdc, tx_buf, 300u);
     assert(sent2 == 300u && cdc.bulk_in_busy);
     bin->size = 100u; /* Simulated 100 B unsent residual */
-    push_evt(&f, mk_depevt(XR_CDC_PEP_BULK_IN, XR_DWC3_DEPEVT_XFERCOMPLETE, 1u));
+    push_evt(&f, mk_depevt(XR_CDC_PEP_BULK_IN, XR_DWC3_DEPEVT_XFERCOMPLETE,
+                           XR_DWC3_DEPEVT_STATUS_BUSERR | XR_DWC3_DEPEVT_STATUS_IOC));
     assert(xring_dwc3_cdc_poll(&cdc, 8u) == 1u);
     assert(!cdc.bulk_in_busy && cdc.tx_packets == 2u && cdc.tx_bytes == 711u);
     assert(cdc.tx_short_completions == 1u && cdc.tx_evt_errors == 1u);
+
+    /* 7c. High-throughput 7676 B & 8192 B Bulk IN TRB sizing (ZLP-safe, within 8 KiB DMA window) */
+    uint8_t big_tx[XR_CDC_BULK_IN_MAX];
+    memset(big_tx, 0x5Au, sizeof(big_tx));
+    uint32_t sent3 = xring_dwc3_cdc_try_tx(&cdc, big_tx, 7676u);
+    assert(sent3 == 7676u && cdc.bulk_in_busy);
+    bin->size = 0u;
+    push_evt(&f, mk_depevt(XR_CDC_PEP_BULK_IN, XR_DWC3_DEPEVT_XFERCOMPLETE, 0u));
+    assert(xring_dwc3_cdc_poll(&cdc, 8u) == 1u);
+    assert(!cdc.bulk_in_busy && cdc.tx_bytes == 711u + 7676u);
+
+    uint32_t sent4 = xring_dwc3_cdc_try_tx(&cdc, big_tx, XR_CDC_BULK_IN_MAX);
+    assert(sent4 == XR_CDC_BULK_IN_MAX - 1u && (sent4 % 512u) != 0u);
+    bin->size = 0u;
+    push_evt(&f, mk_depevt(XR_CDC_PEP_BULK_IN, XR_DWC3_DEPEVT_XFERCOMPLETE, 0u));
+    assert(xring_dwc3_cdc_poll(&cdc, 8u) == 1u);
+    assert(!cdc.bulk_in_busy);
 
     /* 8. Bulk OUT RX ("ping\n" = 5 bytes -> residual = 512 - 5 = 507); OUT TRB keeps ISP_IMI */
     memcpy(dma + XR_CDC_OFF_BULK_OUT_BUF, "ping\n", 5u);

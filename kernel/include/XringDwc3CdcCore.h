@@ -135,6 +135,11 @@ static inline bool xr_usb_wifi_parse_open_target(const char *args, uint8_t bssid
 #define XR_DWC3_DEPEVT_EPNUM(e)         (((e) >> 1) & 0x1Fu)
 #define XR_DWC3_DEPEVT_EVENT(e)         (((e) >> 6) & 0x0Fu)
 #define XR_DWC3_DEPEVT_STATUS(e)        (((e) >> 12) & 0x0Fu)
+/* Linux drivers/usb/dwc3/core.h DEPEVT_STATUS_* bit definitions (EventStatus[15:12]) */
+#define XR_DWC3_DEPEVT_STATUS_BUSERR    (1u << 0)
+#define XR_DWC3_DEPEVT_STATUS_SHORT     (1u << 1)
+#define XR_DWC3_DEPEVT_STATUS_IOC       (1u << 2)
+#define XR_DWC3_DEPEVT_STATUS_LST       (1u << 3)
 #define XR_DWC3_DEPEVT_XFERCOMPLETE     1u
 #define XR_DWC3_DEPEVT_XFERINPROGRESS   2u
 #define XR_DWC3_DEPEVT_XFERNOTREADY     3u
@@ -153,7 +158,7 @@ static inline bool xr_usb_wifi_parse_open_target(const char *args, uint8_t bssid
 #define XR_CDC_PEP_BULK_OUT             4u /* USB EP2 OUT (0x02), RxFIFO 0 */
 #define XR_CDC_PEP_BULK_IN              5u /* USB EP2 IN  (0x82), TxFIFO 2 */
 
-/* DMA Pool Layout inside a single 16 KiB physically contiguous WC buffer (64B-aligned slots):
+/* DMA Pool Layout inside a single 32 KiB physically contiguous WC buffer (64B-aligned slots):
  *   0x0000..0x0FFF : Event Buffer 0 (4096 B)
  *   0x1000..0x10FF : TRBs (64 B each so zero cache-line sharing!):
  *                      +0x00: EP0 Setup/Out TRB
@@ -162,10 +167,10 @@ static inline bool xr_usb_wifi_parse_open_target(const char *args, uint8_t bssid
  *                      +0xC0: Bulk OUT TRB
  *   0x1100..0x113F : EP0 Setup Packet buffer (64 B)
  *   0x1200..0x13FF : EP0 Data buffer (512 B)
- *   0x1400..0x15FF : Bulk OUT RX buffer (512 B)
- *   0x2000..0x2FFF : Bulk IN TX buffer (4096 B)
+ *   0x1400..0x1BFF : Bulk OUT RX buffer (2048 B)
+ *   0x2000..0x3FFF : Bulk IN TX buffer (8192 B; callers keep TRBs <= 4604 B so 2 back-to-back TRBs stay < 12 KiB usbser.sys watermark)
  */
-#define XR_CDC_DMA_TOTAL_BYTES          16384u
+#define XR_CDC_DMA_TOTAL_BYTES          32768u
 #define XR_CDC_OFF_EVNT_BUF             0x0000u
 #define XR_CDC_EVNT_BUF_BYTES           4096u
 #define XR_CDC_OFF_TRB_EP0_OUT          0x1000u
@@ -178,7 +183,7 @@ static inline bool xr_usb_wifi_parse_open_target(const char *args, uint8_t bssid
 #define XR_CDC_OFF_BULK_OUT_BUF         0x1400u
 #define XR_CDC_BULK_OUT_MAX             2048u
 #define XR_CDC_OFF_BULK_IN_BUF          0x2000u
-#define XR_CDC_BULK_IN_MAX              4096u
+#define XR_CDC_BULK_IN_MAX              8192u
 
 typedef struct {
     uint32_t bpl;
@@ -811,7 +816,9 @@ static inline void xring_dwc3_cdc_handle_depevt(XringDwc3Cdc *cdc, uint32_t evt)
             if (rem != 0u) {
                 cdc->tx_short_completions++;
             }
-            if (status != 0u) {
+            /* Only DEPEVT_STATUS_BUSERR (bit 0) indicates a DMA/bus error; IOC (bit 2), LST (bit 3),
+             * and SHORT (bit 1) are normal completion flags set on every healthy Bulk IN TRB. */
+            if ((status & XR_DWC3_DEPEVT_STATUS_BUSERR) != 0u) {
                 cdc->tx_evt_errors++;
             }
             cdc->tx_packets++;

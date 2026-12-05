@@ -26,6 +26,9 @@
 #ifndef XR_DWC3_ENABLE_USB_FILE
 #define XR_DWC3_ENABLE_USB_FILE XR_DWC3_ENABLE_OPT_EXTRAS
 #endif
+#ifndef XR_DWC3_ENABLE_FASTFB_HOOK
+#define XR_DWC3_ENABLE_FASTFB_HOOK XR_DWC3_ENABLE_OPT_EXTRAS
+#endif
 #if XR_DWC3_ENABLE_USB_FILE
 #include "XringUsbFileCore.h"
 #endif
@@ -38,6 +41,8 @@
 #include <IOKit/IODeviceTreeSupport.h>
 #include <IOKit/IOLib.h>
 #include <IOKit/IOMemoryDescriptor.h>
+#include <kern/clock.h>
+#include <kern/sched_prim.h>
 #include <kern/thread.h>
 #include <libkern/c++/OSData.h>
 #include <libkern/c++/OSSharedPtr.h>
@@ -52,6 +57,12 @@ extern const uint32_t violin_usblog_cap;
 extern volatile uint64_t violin_usblog_wr;
 /* Live front scanout accessor (ViolinLegacyDisplayProbeV4.cpp) & HID input sinks */
 bool violin_display_get_front_fb(const uint8_t **outVa, uint32_t *outW, uint32_t *outH, uint32_t *outStride);
+#if XR_DWC3_ENABLE_FASTFB_HOOK
+uint32_t violin_display_get_front_gen(void);
+bool violin_display_mirror_request(uint8_t *dstRgb565, uint16_t dstW, uint16_t dstH, bool boxFilter);
+int  violin_display_mirror_poll(uint32_t *outGen);
+bool violin_display_mirror_cancel(uint32_t *outReadyGen);
+#endif
 #if XR_DWC3_ENABLE_WIFI_CMD
 void xring_pcie1_format_status(char *buf, size_t cap);
 void xring_wifi_format_status(char *buf, size_t cap);
@@ -87,16 +98,48 @@ namespace {
 constexpr uint64_t kDmaMask64Aligned = 0x0000000FFFFFFFC0ULL;
 constexpr uint32_t kReplyBufCap = 4096u;
 constexpr uint32_t kCmdLineCap = 256u;
+/* 9*512 - 4 = 4604 B: fits a full raw 64x32 RGB565 tile (4128 B) + BEGIN/PAD headers,
+ * while 2 back-to-back TRBs (9208 B) remain strictly below Windows usbser.sys's 75% (12288 B)
+ * 16 KiB RX ring WdfIoTargetStop watermark. */
+constexpr size_t   kBulkInTargetBytes = 4604u;
+constexpr size_t   kBulkInGsc1TargetBytes = 3580u;
+constexpr uint64_t kStreamLogMinIntervalUs = 20000ULL; /* Pace kprintf ring drain to <= 50 KB/s during live video */
 constexpr int kRemoteTouchContactId = XR_REMOTE_TOUCH_CONTACT_ID;
 static_assert(kRemoteTouchContactId >= 1 &&
               kRemoteTouchContactId > XR_PHYS_TOUCH_MAX_ID &&
-              kRemoteTouchContactId < XR_BACKBOARD_MAX_PATH_INDEX,
-              "Remote touch contact ID must stay disjoint from physical 1..10 and < BKTouchContactSet limit 30");
+              (kRemoteTouchContactId + static_cast<int>(XR_REMOTE_TOUCH_MAX_SLOTS) - 1) < XR_BACKBOARD_MAX_PATH_INDEX,
+              "All remote touch contact IDs (11..15) must stay disjoint from physical 1..10 and < BKTouchContactSet limit 30");
+
+static int gCdcSleepToken = 0;
+
+static inline void violinCdcSleepUs(uint32_t us)
+{
+    uint64_t deadline = 0ULL;
+    clock_interval_to_deadline(us, kMicrosecondScale, &deadline);
+    (void)assert_wait_deadline_with_leeway(
+        &gCdcSleepToken, THREAD_UNINT,
+        static_cast<wait_timeout_urgency_t>(TIMEOUT_URGENCY_SYS_CRITICAL | TIMEOUT_URGENCY_LEEWAY),
+        deadline, 0ULL);
+    (void)thread_block(THREAD_CONTINUE_NULL);
+}
+
+enum XrGsc2Phase : uint8_t {
+    XR_GSC2_PHASE_BEGIN = 0u,
+    XR_GSC2_PHASE_TILES = 1u,
+    XR_GSC2_PHASE_END   = 2u,
+    XR_GSC2_PHASE_DONE  = 3u,
+};
 
 struct XringScreenStaging {
-    uint8_t rgb565[XR_GSC1_MAX_FRAME_BYTES];
-    uint32_t colX[XR_GSC1_MAX_WIDTH];
-    uint8_t txTrb[XR_CDC_BULK_IN_MAX];
+    uint8_t *currRgb565;   /* XR_GSC2_MAX_FRAME_BYTES: actively transmitting / being captured */
+    uint8_t *prevRgb565;   /* XR_GSC2_MAX_FRAME_BYTES: last committed GSC2 diff reference */
+    uint8_t *fastFbRgb565; /* XR_GSC2_MAX_FRAME_BYTES: dedicated 3rd buffer for continuous 8-core FastFb capture */
+    uint32_t colX[XR_GSC2_MAX_WIDTH];
+    alignas(16) uint32_t rowScratch[2][XR_GSC_MAX_SRC_WIDTH];
+    uint8_t  dirtyBits[XR_GSC2_DIRTY_BITS_BYTES];
+    uint8_t  tileRaw[XR_GSC2_TILE_MAX_RAW];
+    uint8_t  tileRle[XR_GSC2_TILE_MAX_RAW + 64u];
+    uint8_t  txTrb[XR_CDC_BULK_IN_MAX];
 };
 
 struct XringDwc3Context {
@@ -128,15 +171,18 @@ struct XringDwc3Context {
     uint32_t replyHead = 0u;
     uint32_t replyTail = 0u;
 
-    /* GSC1 remote screen mirroring & remote HID input state */
+    /* GSC1 + GSC2 remote screen mirroring & remote HID input state */
     XringScreenStaging *screenBuf = nullptr;
     bool screenStreamActive = false;
     bool screenSnapshotPending = false;
     bool screenStopPending = false;
+    bool screenForceKeyframe = true;
+    uint32_t screenProto = 1u; /* 1 = legacy GSC1 (default), 2 = GSC2 dirty-tile + RLE565 */
     uint32_t screenMaxSize = XR_GSC1_DEFAULT_MAX_SIZE;
     uint32_t screenMaxFps = XR_GSC1_DEFAULT_MAX_FPS;
     uint32_t screenNextFrameId = 0u;
     bool frameActive = false;
+    uint32_t frameProto = 1u;
     uint32_t frameId = 0u;
     uint32_t frameFlags = 0u;
     uint16_t frameW = 0u;
@@ -145,9 +191,41 @@ struct XringDwc3Context {
     uint32_t frameOffset = 0u;
     uint32_t frameCrc = 0u;
     uint32_t frameTrbsSinceLog = 0u;
+
+    /* GSC2 per-frame tile cursor & previous-frame diff state */
+    bool     prevValid = false;
+    uint16_t prevW = 0u;
+    uint16_t prevH = 0u;
+    uint32_t lastCapturedGen = 0u;
+    bool     frameSwapOnDone = false;
+    uint32_t frameCapGen = 0u;
+    uint16_t gsc2TilesX = 0u;
+    uint16_t gsc2TilesY = 0u;
+    uint32_t gsc2TotalTiles = 0u;
+    uint32_t gsc2DirtyCount = 0u;
+    uint32_t gsc2TileIdx = 0u;
+    uint8_t  gsc2Phase = XR_GSC2_PHASE_DONE;
+
+    /* Pre-packed Bulk IN TRB (packed in parallel while previous TRB is in flight) */
+    uint32_t txPrepackedLen = 0u;
+    uint32_t txPrepackedNextOff = 0u;
+    uint32_t txPrepackedNextTile = 0u;
+    uint8_t  txPrepackedNextPhase = XR_GSC2_PHASE_DONE;
+
+    /* FastFb piggyback armed state (disarmed before touching currRgb565) */
+    bool     fastFbArmed = false;
+    uint16_t fastFbArmedW = 0u;
+    uint16_t fastFbArmedH = 0u;
+    bool     fastFbArmedBox = false;
+
     uint64_t lastCaptureUs = 0ULL;
     uint64_t lastCapDurUs = 0ULL;
+    uint64_t lastStreamLogUs = 0ULL;
     uint32_t screenFramesSent = 0u;
+    uint64_t screenWirePayloadBytes = 0ULL;
+    uint64_t screenRawTileBytes = 0ULL;
+    uint32_t screenFastFbHits = 0u;
+    uint32_t screenWcFallbacks = 0u;
     uint32_t remoteTouchEvents = 0u;
     uint32_t remoteBtnEvents = 0u;
     XrRemoteInputState remoteInput = {};
@@ -337,25 +415,116 @@ inline uint32_t nextGsc1FrameId(XringDwc3Context *u)
 bool ensureScreenStaging(XringDwc3Context *u)
 {
     if (u->screenBuf != nullptr) return true;
-    u->screenBuf = static_cast<XringScreenStaging *>(IOMallocZero(sizeof(XringScreenStaging)));
-    if (u->screenBuf == nullptr) {
-        kprintf("[XRING_DWC3_SCREEN] FAIL: IOMallocZero(%zu) failed\n", sizeof(XringScreenStaging));
+    auto *st = static_cast<XringScreenStaging *>(IOMallocZero(sizeof(XringScreenStaging)));
+    if (st == nullptr) {
+        kprintf("[XRING_DWC3_SCREEN] FAIL: IOMallocZero(staging=%zu) failed\n", sizeof(XringScreenStaging));
         return false;
     }
+    st->currRgb565 = static_cast<uint8_t *>(IOMallocZero(XR_GSC2_MAX_FRAME_BYTES));
+    if (st->currRgb565 == nullptr) {
+        IOFree(st, sizeof(XringScreenStaging));
+        kprintf("[XRING_DWC3_SCREEN] FAIL: IOMallocZero(curr=%u) failed\n", XR_GSC2_MAX_FRAME_BYTES);
+        return false;
+    }
+    st->prevRgb565 = static_cast<uint8_t *>(IOMallocZero(XR_GSC2_MAX_FRAME_BYTES));
+    if (st->prevRgb565 == nullptr) {
+        IOFree(st->currRgb565, XR_GSC2_MAX_FRAME_BYTES);
+        IOFree(st, sizeof(XringScreenStaging));
+        kprintf("[XRING_DWC3_SCREEN] FAIL: IOMallocZero(prev=%u) failed\n", XR_GSC2_MAX_FRAME_BYTES);
+        return false;
+    }
+    st->fastFbRgb565 = static_cast<uint8_t *>(IOMallocZero(XR_GSC2_MAX_FRAME_BYTES));
+    if (st->fastFbRgb565 == nullptr) {
+        IOFree(st->prevRgb565, XR_GSC2_MAX_FRAME_BYTES);
+        IOFree(st->currRgb565, XR_GSC2_MAX_FRAME_BYTES);
+        IOFree(st, sizeof(XringScreenStaging));
+        kprintf("[XRING_DWC3_SCREEN] FAIL: IOMallocZero(fastfb=%u) failed\n", XR_GSC2_MAX_FRAME_BYTES);
+        return false;
+    }
+    u->screenBuf = st;
     return true;
+}
+
+bool disarmFastFbMirror(XringDwc3Context *u, uint32_t *outReadyGen)
+{
+    if (outReadyGen != nullptr) *outReadyGen = 0u;
+    if (!u->fastFbArmed) return false;
+    u->fastFbArmed = false;
+#if XR_DWC3_ENABLE_FASTFB_HOOK
+    return violin_display_mirror_cancel(outReadyGen);
+#else
+    return false;
+#endif
+}
+
+bool calcActiveDims(const XringDwc3Context *u, uint32_t sw, uint32_t sh, uint16_t *dw, uint16_t *dh)
+{
+    if (u->screenProto >= 2u) {
+        return xr_gsc2_calc_dims(sw, sh, u->screenMaxSize, XR_GSC2_MAX_FRAME_BYTES, dw, dh);
+    }
+    return xr_gsc1_calc_dims(sw, sh, u->screenMaxSize, XR_GSC1_MAX_FRAME_BYTES, dw, dh);
+}
+
+void armFastFbMirrorIfIdle(XringDwc3Context *u)
+{
+#if XR_DWC3_ENABLE_FASTFB_HOOK
+    /* fastFbRgb565 is a dedicated 3rd staging buffer completely disjoint from currRgb565
+     * (transmitting over USB) and prevRgb565 (GSC2 diff reference), so FastFb can stay
+     * continuously armed even while a frame is actively streaming over USB. */
+    if (!u->screenStreamActive || u->fastFbArmed || u->screenBuf == nullptr ||
+        u->screenBuf->fastFbRgb565 == nullptr) {
+        return;
+    }
+    const uint8_t *va = nullptr;
+    uint32_t sw = 0u, sh = 0u, stride = 0u;
+    if (!violin_display_get_front_fb(&va, &sw, &sh, &stride)) {
+        return;
+    }
+    uint16_t dw = 0u, dh = 0u;
+    if (!calcActiveDims(u, sw, sh, &dw, &dh)) {
+        return;
+    }
+    bool useBox = (u->screenProto >= 2u) && (sw >= static_cast<uint32_t>(dw) * 2u) &&
+                  (sh >= static_cast<uint32_t>(dh) * 2u);
+    if (violin_display_mirror_request(u->screenBuf->fastFbRgb565, dw, dh, useBox)) {
+        u->fastFbArmed = true;
+        u->fastFbArmedW = dw;
+        u->fastFbArmedH = dh;
+        u->fastFbArmedBox = useBox;
+    }
+#else
+    (void)u;
+#endif
+}
+
+void abortActiveFrame(XringDwc3Context *u)
+{
+    (void)disarmFastFbMirror(u, nullptr);
+    u->frameActive = false;
+    u->txPrepackedLen = 0u;
+    u->gsc2Phase = XR_GSC2_PHASE_DONE;
+    u->frameSwapOnDone = false;
 }
 
 void applyRemoteInputActions(XringDwc3Context *u, uint32_t actions)
 {
     if ((actions & XR_INPUT_ACT_TOUCH_DOWN) != 0u) {
-        int id = kRemoteTouchContactId;
-        int hx = u->remoteInput.touch_x;
-        int hy = u->remoteInput.touch_y;
-        violin_touch_publish_remote(1u, &id, &hx, &hy);
+        unsigned cnt = u->remoteInput.mt_count;
+        if (cnt == 0u) {
+            int id = kRemoteTouchContactId;
+            int hx = u->remoteInput.touch_x;
+            int hy = u->remoteInput.touch_y;
+            violin_touch_publish_remote(1u, &id, &hx, &hy);
+        } else {
+            violin_touch_publish_remote(cnt, u->remoteInput.mt_ids,
+                                        u->remoteInput.mt_xs, u->remoteInput.mt_ys);
+        }
         ++u->remoteTouchEvents;
         if (u->remoteTouchEvents <= 16u) {
-            kprintf("[XRING_DWC3_INPUT] touch #%u active=1 id=%d hid=(%d,%d)\n",
-                    u->remoteTouchEvents, id, hx, hy);
+            kprintf("[XRING_DWC3_INPUT] touch #%u active=1 cnt=%u id0=%d hid=(%d,%d)\n",
+                    u->remoteTouchEvents, cnt ? cnt : 1u,
+                    cnt ? u->remoteInput.mt_ids[0] : kRemoteTouchContactId,
+                    u->remoteInput.touch_x, u->remoteInput.touch_y);
         }
     } else if ((actions & XR_INPUT_ACT_TOUCH_UP) != 0u) {
         violin_touch_publish_remote(0u, nullptr, nullptr, nullptr);
@@ -392,14 +561,129 @@ bool captureFrontFramebuffer(XringDwc3Context *u, bool isSnapshot, uint64_t nowU
         return false;
     }
     uint16_t dw = 0u, dh = 0u;
-    if (!xr_gsc1_calc_dims(sw, sh, u->screenMaxSize, XR_GSC1_MAX_FRAME_BYTES, &dw, &dh)) {
+    if (!calcActiveDims(u, sw, sh, &dw, &dh)) {
         return false;
     }
+
+    uint32_t frontGen = 0u;
+#if XR_DWC3_ENABLE_FASTFB_HOOK
+    frontGen = violin_display_get_front_gen();
+#endif
+    bool useBox = (u->screenProto >= 2u) && (sw >= static_cast<uint32_t>(dw) * 2u) &&
+                  (sh >= static_cast<uint32_t>(dh) * 2u);
     uint64_t t0 = readMonotonicUs();
-    uint32_t fcrc = xr_gsc1_capture_bgra_to_rgb565(
-        va, sw, sh, stride, u->screenBuf->rgb565, dw, dh, u->screenBuf->colX);
+
+    if (u->screenProto >= 2u) {
+        bool dimsChanged = (!u->prevValid || u->prevW != dw || u->prevH != dh);
+        bool wantKeyframe = isSnapshot || u->screenForceKeyframe || dimsChanged;
+
+        /* Fast zero-capture skip when DPU generation has not changed at all */
+        if (!wantKeyframe && frontGen != 0u && frontGen == u->lastCapturedGen) {
+            u->lastCapDurUs = 0ULL;
+            u->lastCaptureUs = nowUs;
+            u->frameProto = 2u;
+            u->frameId = nextGsc1FrameId(u);
+            u->frameFlags = useBox ? XR_GSC2_FLAG_BOX_FILTER : 0u;
+            u->frameW = dw;
+            u->frameH = dh;
+            u->frameTotal = static_cast<uint32_t>(dw) * static_cast<uint32_t>(dh) * 2u;
+            u->gsc2TilesX = static_cast<uint16_t>(xr_gsc2_tile_count_x(dw));
+            u->gsc2TilesY = static_cast<uint16_t>(xr_gsc2_tile_count_y(dh));
+            u->gsc2TotalTiles = static_cast<uint32_t>(u->gsc2TilesX) * static_cast<uint32_t>(u->gsc2TilesY);
+            u->gsc2DirtyCount = 0u;
+            u->gsc2TileIdx = 0u;
+            u->gsc2Phase = XR_GSC2_PHASE_BEGIN;
+            u->frameSwapOnDone = false;
+            u->frameCapGen = frontGen;
+            u->txPrepackedLen = 0u;
+            u->frameTrbsSinceLog = 0u;
+            u->frameActive = true;
+            return true;
+        }
+
+        /* Check if 8-core FastFb piggyback capture already completed into fastFbRgb565 */
+        bool gotFastFb = false;
+        uint32_t readyGen = 0u;
+        if (u->fastFbArmed) {
+            bool dimsMatch = (u->fastFbArmedW == dw && u->fastFbArmedH == dh && u->fastFbArmedBox == useBox);
+            bool ready = disarmFastFbMirror(u, &readyGen);
+            if (ready && dimsMatch && (!isSnapshot || readyGen == frontGen)) {
+                uint8_t *tmp = u->screenBuf->currRgb565;
+                u->screenBuf->currRgb565 = u->screenBuf->fastFbRgb565;
+                u->screenBuf->fastFbRgb565 = tmp;
+                gotFastFb = true;
+                frontGen = readyGen ? readyGen : frontGen;
+                ++u->screenFastFbHits;
+            }
+        }
+        if (!gotFastFb) {
+            (void)xr_gsc_capture_bgra_to_rgb565_ex(
+                va, sw, sh, stride, u->screenBuf->currRgb565, dw, dh,
+                u->screenBuf->colX, useBox, false,
+                u->screenBuf->rowScratch[0], u->screenBuf->rowScratch[1]);
+            ++u->screenWcFallbacks;
+        }
+        /* Re-arm 8-core FastFb immediately on the disjoint 3rd buffer before USB streaming starts */
+        armFastFbMirrorIfIdle(u);
+
+        uint32_t dirty = xr_gsc2_diff_tiles(
+            u->screenBuf->currRgb565, u->screenBuf->prevRgb565,
+            dw, dh, wantKeyframe,
+            u->screenBuf->dirtyBits, sizeof(u->screenBuf->dirtyBits));
+        u->lastCapDurUs = readMonotonicUs() - t0;
+        u->lastCaptureUs = nowUs;
+        u->frameProto = 2u;
+        u->frameId = nextGsc1FrameId(u);
+        uint32_t fl = 0u;
+        if (isSnapshot) fl |= XR_GSC2_FLAG_SNAPSHOT;
+        if (wantKeyframe) fl |= XR_GSC2_FLAG_KEYFRAME;
+        if (useBox) fl |= XR_GSC2_FLAG_BOX_FILTER;
+        u->frameFlags = fl;
+        u->frameW = dw;
+        u->frameH = dh;
+        u->frameTotal = static_cast<uint32_t>(dw) * static_cast<uint32_t>(dh) * 2u;
+        u->gsc2TilesX = static_cast<uint16_t>(xr_gsc2_tile_count_x(dw));
+        u->gsc2TilesY = static_cast<uint16_t>(xr_gsc2_tile_count_y(dh));
+        u->gsc2TotalTiles = static_cast<uint32_t>(u->gsc2TilesX) * static_cast<uint32_t>(u->gsc2TilesY);
+        u->gsc2DirtyCount = dirty;
+        u->gsc2TileIdx = 0u;
+        u->gsc2Phase = XR_GSC2_PHASE_BEGIN;
+        u->frameSwapOnDone = (dirty > 0u) || wantKeyframe;
+        u->frameCapGen = frontGen;
+        if (wantKeyframe) u->screenForceKeyframe = false;
+        u->txPrepackedLen = 0u;
+        u->frameTrbsSinceLog = 0u;
+        u->frameActive = true;
+        return true;
+    }
+
+    /* Legacy GSC1 path (still accelerated via FastFb piggyback, 64B WC row burst & HW CRC32) */
+    uint32_t fcrc = 0u;
+    bool gotFastFb = false;
+    uint32_t readyGen = 0u;
+    if (u->fastFbArmed) {
+        bool dimsMatch = (u->fastFbArmedW == dw && u->fastFbArmedH == dh && !u->fastFbArmedBox);
+        bool ready = disarmFastFbMirror(u, &readyGen);
+        if (ready && dimsMatch) {
+            uint8_t *tmp = u->screenBuf->currRgb565;
+            u->screenBuf->currRgb565 = u->screenBuf->fastFbRgb565;
+            u->screenBuf->fastFbRgb565 = tmp;
+            gotFastFb = true;
+            fcrc = xr_gsc1_crc32(u->screenBuf->currRgb565, static_cast<size_t>(dw) * static_cast<size_t>(dh) * 2u);
+            ++u->screenFastFbHits;
+        }
+    }
+    if (!gotFastFb) {
+        fcrc = xr_gsc_capture_bgra_to_rgb565_ex(
+            va, sw, sh, stride, u->screenBuf->currRgb565, dw, dh,
+            u->screenBuf->colX, false, true,
+            u->screenBuf->rowScratch[0], nullptr);
+        ++u->screenWcFallbacks;
+    }
+    armFastFbMirrorIfIdle(u);
     u->lastCapDurUs = readMonotonicUs() - t0;
     u->lastCaptureUs = nowUs;
+    u->frameProto = 1u;
     u->frameId = nextGsc1FrameId(u);
     u->frameFlags = isSnapshot ? XR_GSC1_FLAG_SNAPSHOT : XR_GSC1_FLAG_LIVE;
     u->frameW = dw;
@@ -407,8 +691,128 @@ bool captureFrontFramebuffer(XringDwc3Context *u, bool isSnapshot, uint64_t nowU
     u->frameTotal = static_cast<uint32_t>(dw) * static_cast<uint32_t>(dh) * 2u;
     u->frameOffset = 0u;
     u->frameCrc = fcrc;
+    u->txPrepackedLen = 0u;
     u->frameTrbsSinceLog = 0u;
     u->frameActive = true;
+    return true;
+}
+
+bool packNextFrameTrb(XringDwc3Context *u)
+{
+    if (!u->frameActive || u->screenBuf == nullptr || u->txPrepackedLen > 0u) {
+        return u->txPrepackedLen > 0u;
+    }
+    uint8_t *dst = u->screenBuf->txTrb;
+    const size_t cap = kBulkInTargetBytes;
+
+    if (u->frameProto == 1u) {
+        uint32_t nextOff = u->frameOffset;
+        size_t gsc1Cap = (cap > kBulkInGsc1TargetBytes) ? kBulkInGsc1TargetBytes : cap;
+        size_t packed = xr_gsc1_pack_bulk_trb(
+            dst, gsc1Cap, 7u,
+            u->frameId, u->frameFlags, u->frameW, u->frameH, u->frameTotal, u->frameCrc,
+            u->screenBuf->currRgb565, &nextOff);
+        if (packed == 0u) {
+            u->frameActive = false;
+            return false;
+        }
+        u->txPrepackedLen = static_cast<uint32_t>(packed);
+        u->txPrepackedNextOff = nextOff;
+        return true;
+    }
+
+    /* GSC2 streaming packer: FRAME_BEGIN -> dirty TILE_RLE565/TILE_RAW -> FRAME_END */
+    size_t packed = 0u;
+    uint8_t phase = u->gsc2Phase;
+    uint32_t tidx = u->gsc2TileIdx;
+    const size_t reservePad = XR_GSC2_HEADER_LEN; /* keep room for 32B non-512 PAD if ever needed */
+    const size_t usableCap = (cap > reservePad) ? (cap - reservePad) : cap;
+
+    if (phase == XR_GSC2_PHASE_BEGIN) {
+        size_t n = xr_gsc2_build_packet(
+            dst + packed, usableCap - packed, u->frameId,
+            XR_GSC2_PKT_FRAME_BEGIN, static_cast<uint8_t>(u->frameFlags & 0xFFu),
+            u->frameW, u->frameH, static_cast<uint16_t>(u->gsc2DirtyCount), 0u,
+            nullptr, 0u);
+        if (n == 0u) {
+            u->frameActive = false;
+            return false;
+        }
+        packed += n;
+        phase = (u->gsc2DirtyCount > 0u) ? XR_GSC2_PHASE_TILES : XR_GSC2_PHASE_END;
+    }
+
+    if (phase == XR_GSC2_PHASE_TILES) {
+        while (tidx < u->gsc2TotalTiles) {
+            if ((u->screenBuf->dirtyBits[tidx >> 3u] & (1u << (tidx & 7u))) == 0u) {
+                ++tidx;
+                continue;
+            }
+            uint16_t tx = static_cast<uint16_t>(tidx % u->gsc2TilesX);
+            uint16_t ty = static_cast<uint16_t>(tidx / u->gsc2TilesX);
+            uint16_t x0 = 0u, y0 = 0u, tw = 0u, th = 0u;
+            size_t rawLen = xr_gsc2_extract_tile_raw(
+                u->screenBuf->currRgb565, u->frameW, u->frameH, tx, ty,
+                &x0, &y0, &tw, &th, u->screenBuf->tileRaw, sizeof(u->screenBuf->tileRaw));
+            if (rawLen == 0u) {
+                ++tidx;
+                continue;
+            }
+            size_t rleCap = (rawLen > 8u) ? (rawLen - 8u) : 0u;
+            size_t rleLen = (rleCap >= 4u)
+                ? xr_gsc2_encode_rle565(u->screenBuf->tileRaw, static_cast<uint32_t>(tw) * static_cast<uint32_t>(th),
+                                        u->screenBuf->tileRle, rleCap)
+                : 0u;
+            bool useRle = (rleLen > 0u && rleLen < rawLen);
+            const uint8_t *pay = useRle ? u->screenBuf->tileRle : u->screenBuf->tileRaw;
+            uint16_t payLen = static_cast<uint16_t>(useRle ? rleLen : rawLen);
+            size_t pktNeed = XR_GSC2_HEADER_LEN + static_cast<size_t>(payLen);
+
+            if (packed > 0u && (packed + pktNeed) > usableCap) {
+                break; /* Send current TRB; pack this tile in the next TRB */
+            }
+            size_t n = xr_gsc2_build_packet(
+                dst + packed, cap - packed, u->frameId,
+                useRle ? XR_GSC2_PKT_TILE_RLE565 : XR_GSC2_PKT_TILE_RAW,
+                static_cast<uint8_t>(u->frameFlags & 0xFFu),
+                x0, y0, tw, th, pay, payLen);
+            if (n == 0u) break;
+            packed += n;
+            u->screenRawTileBytes += rawLen;
+            u->screenWirePayloadBytes += payLen;
+            ++tidx;
+            if (packed >= usableCap) break;
+        }
+        while (tidx < u->gsc2TotalTiles &&
+               (u->screenBuf->dirtyBits[tidx >> 3u] & (1u << (tidx & 7u))) == 0u) {
+            ++tidx;
+        }
+        if (tidx >= u->gsc2TotalTiles) {
+            phase = XR_GSC2_PHASE_END;
+        }
+    }
+
+    if (phase == XR_GSC2_PHASE_END && (packed + XR_GSC2_HEADER_LEN) <= usableCap) {
+        uint16_t capUsClamped = (u->lastCapDurUs > 65535ULL) ? 65535u : static_cast<uint16_t>(u->lastCapDurUs);
+        size_t n = xr_gsc2_build_packet(
+            dst + packed, usableCap - packed, u->frameId,
+            XR_GSC2_PKT_FRAME_END, static_cast<uint8_t>(u->frameFlags & 0xFFu),
+            u->frameW, u->frameH, static_cast<uint16_t>(u->gsc2DirtyCount), capUsClamped,
+            nullptr, 0u);
+        if (n > 0u) {
+            packed += n;
+            phase = XR_GSC2_PHASE_DONE;
+        }
+    }
+
+    packed = xr_gsc2_ensure_non_512_trb(dst, packed, cap, u->frameId);
+    if (packed == 0u) {
+        u->frameActive = false;
+        return false;
+    }
+    u->txPrepackedLen = static_cast<uint32_t>(packed);
+    u->txPrepackedNextTile = tidx;
+    u->txPrepackedNextPhase = phase;
     return true;
 }
 
@@ -434,20 +838,21 @@ void handleCommand(XringDwc3Context *u, const char *line)
                 return;
             }
             uint16_t dw = 0u, dh = 0u;
-            (void)xr_gsc1_calc_dims(sw, sh, u->screenMaxSize, XR_GSC1_MAX_FRAME_BYTES, &dw, &dh);
+            (void)calcActiveDims(u, sw, sh, &dw, &dh);
             u->screenStopPending = false;
             u->screenStreamActive = true;
+            u->screenForceKeyframe = true;
             u->lastCaptureUs = 0ULL; /* capture immediately on next pumpTx */
             snprintf(out, sizeof(out),
-                     "GIULIA SCREEN: started max_size=%u max_fps=%u width=%u height=%u\r\n",
-                     u->screenMaxSize, u->screenMaxFps, dw, dh);
+                     "GIULIA SCREEN: started max_size=%u max_fps=%u width=%u height=%u proto=%u\r\n",
+                     u->screenMaxSize, u->screenMaxFps, dw, dh, u->screenProto);
             queueReply(u, out);
             return;
         }
         case XR_CMD_SCREEN_STOP:
             u->screenStreamActive = false;
             u->screenSnapshotPending = false;
-            u->frameActive = false;
+            abortActiveFrame(u);
             u->screenStopPending = true;
             applyRemoteInputActions(u, xr_remote_input_release_all(&u->remoteInput));
             queueReply(u, "GIULIA SCREEN: stopped\r\n");
@@ -470,22 +875,63 @@ void handleCommand(XringDwc3Context *u, const char *line)
         case XR_CMD_SCREEN_CONFIGURE: {
             u->screenMaxSize = cmd.u0;
             u->screenMaxFps = cmd.u1;
+            u->screenForceKeyframe = true;
+            u->prevValid = false;
+            (void)disarmFastFbMirror(u, nullptr);
             const uint8_t *va = nullptr;
             uint32_t sw = 3200u, sh = 2136u, stride = 0u;
             (void)violin_display_get_front_fb(&va, &sw, &sh, &stride);
             uint16_t dw = 0u, dh = 0u;
-            (void)xr_gsc1_calc_dims(sw, sh, u->screenMaxSize, XR_GSC1_MAX_FRAME_BYTES, &dw, &dh);
+            (void)calcActiveDims(u, sw, sh, &dw, &dh);
             snprintf(out, sizeof(out),
-                     "GIULIA SCREEN: configured max_size=%u max_fps=%u width=%u height=%u\r\n",
-                     u->screenMaxSize, u->screenMaxFps, dw, dh);
+                     "GIULIA SCREEN: configured max_size=%u max_fps=%u width=%u height=%u proto=%u\r\n",
+                     u->screenMaxSize, u->screenMaxFps, dw, dh, u->screenProto);
             queueReply(u, out);
             return;
         }
+        case XR_CMD_SCREEN_PROTO: {
+            u->screenProto = (cmd.u0 >= 2u) ? 2u : 1u;
+            u->screenForceKeyframe = true;
+            u->prevValid = false;
+            abortActiveFrame(u);
+            if (u->screenProto == 2u) {
+                snprintf(out, sizeof(out),
+                         "GIULIA SCREEN: proto=2 max_width=%u max_fps=%u codecs=raw,rle565,tile\r\n",
+                         XR_GSC2_MAX_WIDTH, XR_GSC2_MAX_FPS);
+            } else {
+                snprintf(out, sizeof(out),
+                         "GIULIA SCREEN: proto=1 max_width=%u max_fps=%u codecs=raw\r\n",
+                         XR_GSC1_MAX_WIDTH, XR_GSC1_LEGACY_MAX_FPS);
+            }
+            queueReply(u, out);
+            return;
+        }
+        case XR_CMD_SCREEN_KEYFRAME:
+            u->screenForceKeyframe = true;
+            queueReply(u, "GIULIA SCREEN: keyframe queued\r\n");
+            return;
+        case XR_CMD_SCREEN_STATS:
+            snprintf(out, sizeof(out),
+                     "[XRING_DWC3_SCREEN] proto=%u w=%u h=%u fps=%u cap_us=%llu dirty=%u/%u wire=%llu raw=%llu fastfb=%u wc=%u\r\n",
+                     u->screenProto, u->frameW, u->frameH, u->screenMaxFps,
+                     static_cast<unsigned long long>(u->lastCapDurUs),
+                     u->gsc2DirtyCount, u->gsc2TotalTiles,
+                     static_cast<unsigned long long>(u->screenWirePayloadBytes),
+                     static_cast<unsigned long long>(u->screenRawTileBytes),
+                     u->screenFastFbHits, u->screenWcFallbacks);
+            queueReply(u, out);
+            return;
         case XR_CMD_INPUT_STATUS:
             replyInputStatus(u);
             return;
         case XR_CMD_INPUT_TOUCH: {
             uint32_t acts = xr_remote_input_apply_touch(&u->remoteInput, cmd.u0, cmd.u1, cmd.u2, nowUs);
+            applyRemoteInputActions(u, acts);
+            return;
+        }
+        case XR_CMD_INPUT_MT: {
+            uint32_t acts = xr_remote_input_apply_mt(&u->remoteInput, cmd.u0,
+                                                     cmd.mt_slots, cmd.mt_x, cmd.mt_y, nowUs);
             applyRemoteInputActions(u, acts);
             return;
         }
@@ -516,7 +962,7 @@ void handleCommand(XringDwc3Context *u, const char *line)
 #if XR_DWC3_ENABLE_USB_FILE
             " | file.put <sz> <crc> <path> | file.status | file.abort | app.install <path> | app.status"
 #endif
-            " | usb | replay | screen.start | screen.stop | screen.snapshot | screen.configure <sz> <fps> | input.status | input.touch | input.button | input.release | reboot | reboot.fastboot | reboot.android\r\n");
+            " | usb | replay | screen.start | screen.stop | screen.snapshot | screen.configure <sz> <fps> | screen.proto <1|2> | screen.keyframe | screen.stats | input.status | input.touch | input.mt | input.button | input.release | reboot | reboot.fastboot | reboot.android\r\n");
 #if XR_DWC3_ENABLE_USB_FILE
     } else if (strncmp(line, "file.put ", 9u) == 0) {
         uint64_t fsz = 0ULL;
@@ -532,7 +978,7 @@ void handleCommand(XringDwc3Context *u, const char *line)
                 u->cdc.bulk_out_large = true;
                 u->cdc.bulk_out_paused = false;
                 u->screenStreamActive = false;
-                u->frameActive = false;
+                abortActiveFrame(u);
                 snprintf(out, sizeof(out), "[VIOLIN_USB_FILE] READY bytes=%llu crc=0x%08x path=%s\r\n",
                          static_cast<unsigned long long>(fsz), fcrc, fpath);
                 queueReply(u, out);
@@ -635,14 +1081,14 @@ void handleCommand(XringDwc3Context *u, const char *line)
     } else if (strcmp(line, "reboot") == 0 || strcmp(line, "reboot.fastboot") == 0) {
         applyRemoteInputActions(u, xr_remote_input_release_all(&u->remoteInput));
         u->screenStreamActive = false;
-        u->frameActive = false;
+        abortActiveFrame(u);
         __atomic_store_n(&violin_usb_reboot_req, 1u, __ATOMIC_RELEASE);
         queueReply(u, "[VIOLIN_USB_CMD] clean sync + reboot scheduled (1s)\r\n");
         kprintf("[XRING_DWC3_CDC] remote reboot requested via USB serial\n");
     } else if (strcmp(line, "reboot.android") == 0) {
         applyRemoteInputActions(u, xr_remote_input_release_all(&u->remoteInput));
         u->screenStreamActive = false;
-        u->frameActive = false;
+        abortActiveFrame(u);
         __atomic_store_n(&violin_usb_reboot_req, 2u, __ATOMIC_RELEASE);
         queueReply(u, "[VIOLIN_USB_CMD] clean sync + Return to Android (_a) scheduled (1s)\r\n");
         kprintf("[XRING_DWC3_CDC] remote Return-to-Android requested via USB serial\n");
@@ -742,7 +1188,10 @@ void cdcOnState(void *ctx, bool cfg, bool dtr, uint32_t spd)
         u->screenStreamActive = false;
         u->screenSnapshotPending = false;
         u->screenStopPending = false;
-        u->frameActive = false;
+        u->screenProto = 1u; /* Reset to default GSC1 for clean reconnect */
+        u->prevValid = false;
+        u->screenForceKeyframe = true;
+        abortActiveFrame(u);
 #if XR_DWC3_ENABLE_USB_FILE
         if (u->fileRxActive) {
             violin_usb_file_abort();
@@ -816,10 +1265,16 @@ void pumpTx(XringDwc3Context *u, uint64_t nowUs)
         return;
     }
 
-    /* Priority 2: pending GSC1 stop control packet (44 B) */
+    /* Priority 2: pending GSC1/GSC2 stop control packet */
     if (u->screenStopPending) {
         uint8_t stopPkt[XR_GSC1_HEADER_LEN];
-        size_t slen = xr_gsc1_build_stop_packet(stopPkt, sizeof(stopPkt), nextGsc1FrameId(u));
+        size_t slen = 0u;
+        if (u->screenProto >= 2u) {
+            slen = xr_gsc2_build_packet(stopPkt, sizeof(stopPkt), nextGsc1FrameId(u),
+                                        XR_GSC2_PKT_STREAM_STOP, 0u, 0u, 0u, 0u, 0u, nullptr, 0u);
+        } else {
+            slen = xr_gsc1_build_stop_packet(stopPkt, sizeof(stopPkt), nextGsc1FrameId(u));
+        }
         if (slen > 0u) {
             uint32_t sent = xring_dwc3_cdc_try_tx(&u->cdc, stopPkt, static_cast<uint32_t>(slen));
             if (sent == slen) {
@@ -841,41 +1296,79 @@ void pumpTx(XringDwc3Context *u, uint64_t nowUs)
             if (u->lastCaptureUs == 0ULL || nowUs < u->lastCaptureUs ||
                 (nowUs - u->lastCaptureUs) >= minIntervalUs) {
                 (void)captureFrontFramebuffer(u, false, nowUs);
+            } else {
+                armFastFbMirrorIfIdle(u);
             }
         }
     }
 
-    /* Priority 4: transmit active GSC1 frame (up to 3 packets = 3204 B per Bulk IN TRB),
-     * interleaving a clean console log chunk every 16 TRBs so logs stay live during mirroring. */
+    /* Priority 4: transmit active GSC1/GSC2 frame (up to 4604 B per Bulk IN TRB, pre-packed in
+     * parallel with previous TRB flight), pacing background kprintf logs during live streaming
+     * so runaway kernel log floods (e.g. AppleImage4) never overflow Windows usbser.sys. */
     if (u->frameActive && u->screenBuf != nullptr) {
-        if (u->frameTrbsSinceLog >= 16u) {
+        if (u->frameTrbsSinceLog >= 24u &&
+            (u->lastStreamLogUs == 0ULL || nowUs < u->lastStreamLogUs ||
+             (nowUs - u->lastStreamLogUs) >= kStreamLogMinIntervalUs)) {
             u->frameTrbsSinceLog = 0u;
-            if (trySendLogChunk(u, 1500u)) {
+            uint64_t wr = __atomic_load_n(&violin_usblog_wr, __ATOMIC_ACQUIRE);
+            if (wr > u->logRd && (wr - u->logRd) > 65536ULL) {
+                u->logRd = wr - 16384ULL;
+            }
+            if (trySendLogChunk(u, 1020u)) {
+                u->lastStreamLogUs = nowUs;
                 return;
             }
         }
-        uint32_t nextOff = u->frameOffset;
-        size_t packed = xr_gsc1_pack_bulk_trb(
-            u->screenBuf->txTrb, XR_CDC_BULK_IN_MAX - 1u, 3u,
-            u->frameId, u->frameFlags, u->frameW, u->frameH, u->frameTotal, u->frameCrc,
-            u->screenBuf->rgb565, &nextOff);
-        if (packed > 0u) {
-            uint32_t sent = xring_dwc3_cdc_try_tx(&u->cdc, u->screenBuf->txTrb, static_cast<uint32_t>(packed));
-            if (sent == packed) {
-                u->frameOffset = nextOff;
-                ++u->frameTrbsSinceLog;
-                if (u->frameOffset >= u->frameTotal) {
-                    u->frameActive = false;
-                    ++u->screenFramesSent;
-                }
-            }
+        if (u->txPrepackedLen == 0u && !packNextFrameTrb(u)) {
             return;
-        } else {
-            u->frameActive = false;
         }
+        uint32_t packed = u->txPrepackedLen;
+        uint32_t sent = xring_dwc3_cdc_try_tx(&u->cdc, u->screenBuf->txTrb, packed);
+        if (sent == packed) {
+            u->txPrepackedLen = 0u;
+            ++u->frameTrbsSinceLog;
+            bool done = false;
+            if (u->frameProto == 1u) {
+                u->frameOffset = u->txPrepackedNextOff;
+                done = (u->frameOffset >= u->frameTotal);
+            } else {
+                u->gsc2TileIdx = u->txPrepackedNextTile;
+                u->gsc2Phase = u->txPrepackedNextPhase;
+                done = (u->gsc2Phase == XR_GSC2_PHASE_DONE);
+            }
+            if (done) {
+                u->frameActive = false;
+                ++u->screenFramesSent;
+                if (u->frameProto >= 2u && u->frameSwapOnDone) {
+                    uint8_t *tmp = u->screenBuf->prevRgb565;
+                    u->screenBuf->prevRgb565 = u->screenBuf->currRgb565;
+                    u->screenBuf->currRgb565 = tmp;
+                    u->prevValid = true;
+                    u->prevW = u->frameW;
+                    u->prevH = u->frameH;
+                    u->lastCapturedGen = u->frameCapGen;
+                    u->frameSwapOnDone = false;
+                }
+                armFastFbMirrorIfIdle(u);
+            }
+        }
+        return;
     }
 
-    /* Priority 5: lock-free kernel console ring buffer */
+    /* Priority 5: lock-free kernel console ring buffer (paced while live screen stream is active) */
+    if (u->screenStreamActive) {
+        if (u->lastStreamLogUs == 0ULL || nowUs < u->lastStreamLogUs ||
+            (nowUs - u->lastStreamLogUs) >= kStreamLogMinIntervalUs) {
+            uint64_t wr = __atomic_load_n(&violin_usblog_wr, __ATOMIC_ACQUIRE);
+            if (wr > u->logRd && (wr - u->logRd) > 65536ULL) {
+                u->logRd = wr - 16384ULL;
+            }
+            if (trySendLogChunk(u, 1020u)) {
+                u->lastStreamLogUs = nowUs;
+            }
+        }
+        return;
+    }
     (void)trySendLogChunk(u, 3580u);
 }
 
@@ -908,6 +1401,10 @@ void cdcPollThread(void *arg, wait_result_t)
 #endif /* XR_DWC3_ENABLE_USB_FILE */
         applyRemoteInputActions(u, xr_remote_input_check_lease(&u->remoteInput, nowUs));
         pumpTx(u, nowUs);
+        /* Overlap packing of the NEXT Bulk IN TRB while DWC3 hardware streams the current TRB! */
+        if (u->cdc.bulk_in_busy && u->frameActive && u->txPrepackedLen == 0u) {
+            (void)packNextFrameTrb(u);
+        }
         xring_dwc3_cdc_stats[0] = (u->cdc.configured ? 1u : 0u) | (u->cdc.dtr ? 2u : 0u) | (u->cdc.connect_speed << 8u);
         xring_dwc3_cdc_stats[1] = u->cdc.setups;
         xring_dwc3_cdc_stats[2] = u->cdc.tx_bytes;
@@ -948,18 +1445,22 @@ void cdcPollThread(void *arg, wait_result_t)
         }
 
         if (u->frameActive || u->screenStopPending || u->fileRxActive) {
-            /* Fast USB2-HS Bulk IN/OUT pumping during active GSC1 frame or binary file transfer,
-             * yielding every ~1 ms (40 * 25 us) so UI/GPU threads never starve. */
-            if (burst < 40u) {
+            /* High-throughput USB2-HS Bulk IN/OUT pumping with tight 10us polls and
+             * zero-leeway 200us yields every ~800us so UI/GPU threads never starve. */
+            if (burst < 80u) {
                 ++burst;
-                IODelay(25u);
+                IODelay(10u);
             } else {
                 burst = 0u;
-                IOSleep(1u);
+                violinCdcSleepUs(200u);
             }
-        } else if (evts > 0u && burst < 8u) {
+        } else if (evts > 0u && burst < 16u) {
             ++burst;
-            IODelay(100u);
+            IODelay(50u);
+        } else if (u->cdc.configured && u->cdc.dtr) {
+            /* Zero-leeway 500us wakeup when connected: <0.5ms touch RX latency & crisp 60 FPS pacing */
+            burst = 0u;
+            violinCdcSleepUs(500u);
         } else {
             burst = 0u;
             IOSleep(2u);
