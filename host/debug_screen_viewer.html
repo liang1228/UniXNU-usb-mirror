@@ -1,359 +1,1611 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark">
-<title>UniXNU · USB 投屏</title>
+<meta name="color-scheme" content="light dark">
+<title>Xiaomi Pad 7S Pro</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233482FF'/%3E%3Crect x='4.5' y='6.5' width='15' height='11' rx='2' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E">
 <style>
-:root{font:14px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#e8edf5;background:#0b0e13;--line:#2a313e;--muted:#929dac;--panel:#141922;--accent:#9bbdff}
-*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,select,input{border:1px solid #343e4d;background:#1a212d;color:inherit;border-radius:7px}button{padding:7px 11px;cursor:pointer;white-space:nowrap}button:hover:not(:disabled){background:#283345;border-color:#6d83a5}button:disabled,input:disabled,select:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button.primary{background:#abc8ff;color:#11213e;border-color:#abc8ff;font-weight:600}button.primary:hover:not(:disabled){background:#c2d7ff}a{color:var(--accent);text-underline-offset:3px}select,input[type=number]{padding:7px 9px;min-width:0;width:100%}input[type=checkbox]{accent-color:#abc8ff;width:16px;height:16px;margin:0}.app{height:100dvh;min-height:440px;display:flex;flex-direction:column;background:#0b0e13}.toolbar{display:flex;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}.brand{display:flex;align-items:center;gap:10px;margin-right:14px}.brand-icon{display:grid;place-items:center;width:30px;height:34px;border:2px solid #abc8ff;border-radius:7px;color:#abc8ff;font-size:13px}.brand strong{font-size:16px}.brand small{color:var(--muted);display:block;font-size:11px;letter-spacing:.06em}.spacer{flex:1}.toggle{display:flex;align-items:center;gap:8px;border:1px solid #343e4d;border-radius:7px;padding:7px 10px;white-space:nowrap}.toggle.enabled{border-color:#8cb3f8;background:#20314e;color:#c5d9ff}.workspace{display:grid;grid-template-columns:minmax(0,1fr) 264px;flex:1;min-height:0}.stage{position:relative;display:grid;place-items:center;overflow:auto;min-width:0;min-height:0;padding:24px;outline:none;background:radial-gradient(ellipse at 50% 40%,#151c29 0%,#0c1017 65%)}.stage:focus-visible{box-shadow:inset 0 0 0 2px #8daee1}.display{position:relative;flex-shrink:0;background:#000;box-shadow:0 8px 42px #0008;touch-action:none;user-select:none;-webkit-user-select:none}.display[hidden]{display:none}.display canvas{position:absolute;left:50%;top:50%;max-width:none;display:block;pointer-events:none;user-select:none}.display.interactive{cursor:crosshair}.empty{max-width:330px;text-align:center;color:var(--muted);padding:24px}.empty .outline-phone{width:54px;height:88px;border:2px solid #455168;border-radius:11px;margin:0 auto 23px;position:relative}.outline-phone:after{content:"";position:absolute;bottom:8px;left:18px;right:18px;border-top:2px solid #455168}.empty h1{font-size:18px;color:#d3deed;font-weight:500;margin:0 0 9px}.empty p{margin:0;font-size:13px}.inspector{background:#10151e;border-left:1px solid var(--line);padding:21px 18px;overflow:auto}.section-title{font-size:12px;letter-spacing:.08em;color:#c0ccdc;margin:0 0 16px;font-weight:600}.setting{margin-bottom:15px}.setting label{display:block;color:#b9c3d2;font-size:12px;margin-bottom:6px}.custom{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}.custom[hidden]{display:none}.hint{font-size:12px;color:var(--muted);margin:9px 0 0;line-height:1.7}.divider{border:0;border-top:1px solid var(--line);margin:23px 0}.device-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.device-keys button{padding:8px 4px;font-size:12px}.facts{margin:0;display:grid;grid-template-columns:auto 1fr;gap:9px 12px;font-size:12px}.facts dt{color:var(--muted)}.facts dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.shortcuts{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:12px;color:var(--muted)}kbd{font:11px ui-monospace,Consolas,monospace;color:#cbd8e9;background:#1c2430;border:1px solid #354050;border-radius:4px;padding:1px 5px;white-space:nowrap}.footer{display:flex;gap:12px;align-items:center;padding:9px 18px;background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:#b4bfce;min-height:39px}.connection{display:flex;gap:7px;align-items:center;white-space:nowrap}.dot{height:7px;width:7px;border-radius:50%;background:#8e99a9}.dot.online{background:#76d2a0}.dot.error{background:#ef9b91}.message{flex:1;min-width:0;overflow-wrap:anywhere}.message.error{color:#ffb4a9}.download{font-size:12px}.rotation{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.toolbar .zoom{width:111px;font-size:12px}.toast{position:fixed;bottom:54px;left:50%;transform:translateX(-50%);max-width:min(600px,90vw);background:#25344c;border:1px solid #50698f;border-radius:8px;padding:11px 16px;box-shadow:0 5px 30px #0008;z-index:10;font-size:13px}.toast[hidden]{display:none}
-.settings-toggle{display:none}
-@media(max-width:840px){.workspace{grid-template-columns:minmax(0,1fr) 226px}.toolbar{padding:10px;gap:6px}.brand{margin-right:0}.brand small{display:none}.toolbar button{padding:7px 9px}.inspector{padding:17px 12px}.spacer{display:none}.footer{padding:9px 10px}.rotation{display:none}}
-@media(max-width:620px){.workspace{grid-template-columns:minmax(0,1fr)}.inspector{display:none}.inspector.open{display:block;position:absolute;top:var(--toolbar-height,110px);bottom:39px;right:0;width:264px;z-index:5;box-shadow:-12px 0 35px #0009}.settings-toggle{display:block}.brand strong{font-size:14px}.toolbar{gap:5px}.toolbar button{font-size:12px}.toolbar .zoom{display:none}.brand-icon{display:none}.download{display:none}.stage{padding:14px}.toggle{font-size:12px;padding:7px}.footer{font-size:11px}.app{min-height:320px}}
+/* Authentic compose-miuix-ui/miuix (Xiaomi HyperOS) Design System
+ * Colors.kt / TextStyles.kt / Card.kt / Switch.kt / Slider.kt / SuperDropdown.kt */
+:root {
+  --primary: #3482FF;
+  --on-primary: #FFFFFF;
+  --tertiary-container: #EAF2FF;
+  --on-tertiary-container: #3482FF;
+  --surface: #F7F7F7;
+  --surface-container: #FFFFFF;
+  --surface-popup: #FFFFFF;
+  --secondary: #E6E6E6;
+  --secondary-hover: rgba(0, 0, 0, 0.05);
+  --secondary-active: rgba(0, 0, 0, 0.09);
+  --on-surface: rgba(0, 0, 0, 0.90);
+  --on-surface-variant: rgba(0, 0, 0, 0.50);
+  --on-surface-muted: rgba(0, 0, 0, 0.36);
+  --small-title: #8C93B0;
+  --hairline: rgba(0, 0, 0, 0.06);
+  --slider-track: #EBEBEB;
+  --success: #18A964;
+  --error: #E94634;
+  --glass-bg: rgba(255, 255, 255, 0.84);
+  --glass-border: rgba(0, 0, 0, 0.06);
+  --device-shadow: 0 14px 40px rgba(0, 0, 0, 0.11), 0 2px 8px rgba(0, 0, 0, 0.05);
+  --popup-shadow: 0 12px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.05);
+  --radius-card: 16px;
+  --radius-popup: 16px;
+  --radius-device: 14px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: "MiSans", "SF Pro Display", "Segoe UI Variable", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--on-surface);
+  background: var(--surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --primary: #277AF7;
+    --on-primary: #FFFFFF;
+    --tertiary-container: rgba(39, 122, 247, 0.18);
+    --on-tertiary-container: #5B9AFF;
+    --surface: #000000;
+    --surface-container: #1F1F1F;
+    --surface-popup: #2A2A2C;
+    --secondary: #48484A;
+    --secondary-hover: rgba(255, 255, 255, 0.07);
+    --secondary-active: rgba(255, 255, 255, 0.12);
+    --on-surface: rgba(255, 255, 255, 0.92);
+    --on-surface-variant: rgba(255, 255, 255, 0.50);
+    --on-surface-muted: rgba(255, 255, 255, 0.34);
+    --small-title: rgba(255, 255, 255, 0.44);
+    --hairline: rgba(255, 255, 255, 0.07);
+    --slider-track: #323234;
+    --success: #32D583;
+    --error: #F14B42;
+    --glass-bg: rgba(36, 36, 38, 0.82);
+    --glass-border: rgba(255, 255, 255, 0.09);
+    --device-shadow: 0 18px 50px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --popup-shadow: 0 16px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+}
+:root[data-theme="dark"] {
+  --primary: #277AF7;
+  --on-primary: #FFFFFF;
+  --tertiary-container: rgba(39, 122, 247, 0.18);
+  --on-tertiary-container: #5B9AFF;
+  --surface: #000000;
+  --surface-container: #1F1F1F;
+  --surface-popup: #2A2A2C;
+  --secondary: #48484A;
+  --secondary-hover: rgba(255, 255, 255, 0.07);
+  --secondary-active: rgba(255, 255, 255, 0.12);
+  --on-surface: rgba(255, 255, 255, 0.92);
+  --on-surface-variant: rgba(255, 255, 255, 0.50);
+  --on-surface-muted: rgba(255, 255, 255, 0.34);
+  --small-title: rgba(255, 255, 255, 0.44);
+  --hairline: rgba(255, 255, 255, 0.07);
+  --slider-track: #323234;
+  --success: #32D583;
+  --error: #F14B42;
+  --glass-bg: rgba(36, 36, 38, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --device-shadow: 0 18px 50px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --popup-shadow: 0 16px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--surface); color: var(--on-surface);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+
+/* Unified HyperOS Shell */
+.app {
+  height: 100dvh; min-height: 440px;
+  display: flex; flex-direction: column;
+  background: var(--surface); overflow: hidden;
+}
+
+/* Miuix TopAppBar — Calm, spacious, zero badge/CTA clutter */
+.topbar {
+  height: 52px; padding: 0 20px;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); flex-shrink: 0; z-index: 6;
+}
+.title-group { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.title-group h1 {
+  margin: 0; font-size: 16px; font-weight: 600;
+  letter-spacing: -0.015em; white-space: nowrap;
+}
+.status-note {
+  font-size: 12.5px; font-weight: 400; color: var(--on-surface-variant);
+  white-space: nowrap;
+}
+.status-note.error { color: var(--error); }
+.status-note[hidden] { display: none; }
+.spacer { flex: 1; min-width: 8px; }
+
+/* Inline Control Switch in TopAppBar (clean text + Miuix Switch, no pill chrome) */
+.control-toggle {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 0 4px; cursor: pointer; user-select: none; white-space: nowrap;
+}
+.control-toggle .lbl {
+  font-size: 13px; font-weight: 500; color: var(--on-surface-variant);
+  transition: color 160ms ease;
+}
+.control-toggle.enabled .lbl { color: var(--on-surface); font-weight: 600; }
+
+.topbar-sep { width: 1px; height: 16px; background: var(--hairline); margin: 0 2px; }
+
+/* Borderless Miuix Icon Buttons */
+.icon-btn {
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px;
+  display: inline-grid; place-items: center;
+  background: transparent; color: var(--on-surface-variant);
+  cursor: pointer; flex-shrink: 0;
+  transition: background 140ms ease, color 140ms ease, transform 110ms var(--ease-out);
+}
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn:hover:not(:disabled) { background: var(--secondary-hover); color: var(--on-surface); }
+.icon-btn:active:not(:disabled) { background: var(--secondary-active); transform: scale(0.94); }
+.icon-btn.active { color: var(--primary); background: var(--tertiary-container); }
+.icon-btn:disabled { opacity: 0.32; cursor: default; }
+.icon-btn:focus-visible, .miuix-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* Authentic Miuix Switch (Switch.kt: 49x28, 20px thumb, 4px inset, 21px travel) */
+.miuix-switch {
+  position: relative; display: inline-block; width: 49px; height: 28px; flex-shrink: 0; cursor: pointer;
+}
+.miuix-switch.sm { width: 42px; height: 24px; }
+.miuix-switch input {
+  position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 2;
+}
+.miuix-switch .track {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: var(--secondary);
+  transition: background 200ms var(--spring);
+}
+.miuix-switch .thumb {
+  position: absolute; top: 4px; left: 4px; width: 20px; height: 20px;
+  border-radius: 50%; background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  transition: transform 220ms var(--spring);
+}
+.miuix-switch.sm .thumb { top: 3px; left: 3px; width: 18px; height: 18px; }
+.miuix-switch input:checked + .track { background: var(--primary); }
+.miuix-switch input:checked + .track .thumb { transform: translateX(21px); }
+.miuix-switch.sm input:checked + .track .thumb { transform: translateX(18px); }
+.miuix-switch input:disabled + .track { opacity: 0.4; cursor: default; }
+.miuix-switch input:focus-visible + .track { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Workspace: Unified canvas, no harsh dividing rule */
+.workspace {
+  flex: 1; min-height: 0; position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px;
+}
+.workspace.collapsed { grid-template-columns: minmax(0, 1fr) 0px; }
+.workspace.collapsed .inspector { width: 0; padding: 0; opacity: 0; pointer-events: none; overflow: hidden; }
+
+/* Stage */
+.stage {
+  position: relative; min-width: 0; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 6px 24px 60px; outline: none; overflow: hidden;
+  background: var(--surface);
+}
+
+/* Tablet Display — ZERO border & ZERO padding (preserves exact coordinate mapping) */
+.display {
+  position: relative; flex-shrink: 0; background: #000;
+  border: 0; padding: 0;
+  border-radius: var(--radius-device); overflow: hidden;
+  box-shadow: var(--device-shadow);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.display[hidden] { display: none; }
+.display canvas {
+  position: absolute; left: 50%; top: 50%; max-width: none;
+  display: block; pointer-events: none; user-select: none;
+}
+.display.interactive { cursor: crosshair; }
+
+/* Touch Ripples */
+.touch-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.touch-dot {
+  position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px;
+  border-radius: 50%; border: 2px solid var(--primary);
+  background: rgba(52, 130, 255, 0.22);
+  transition: opacity 150ms ease-out;
+}
+
+/* Calm Miuix Empty State */
+.empty {
+  text-align: center; padding: 28px 32px; max-width: 300px;
+  background: var(--surface-container); border-radius: 20px;
+}
+.empty[hidden] { display: none; }
+.empty h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.empty p { margin: 0; font-size: 13px; color: var(--on-surface-variant); line-height: 1.55; }
+
+/* Subtle Icon-Only Floating Control Capsule */
+.dock {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  height: 40px; padding: 4px 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 2px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+  opacity: 0.78; transition: opacity 160ms ease;
+  z-index: 4;
+}
+.dock:hover, .dock:focus-within { opacity: 1; }
+.dock-btn {
+  width: 34px; height: 32px; padding: 0; border: 0; border-radius: 999px;
+  display: inline-grid; place-items: center;
+  background: transparent; color: var(--on-surface);
+  cursor: pointer;
+  transition: background 140ms ease, transform 100ms var(--ease-out), opacity 140ms ease;
+}
+.dock-btn svg { width: 17px; height: 17px; }
+.dock-btn:hover:not(:disabled) { background: var(--secondary-hover); }
+.dock-btn:active:not(:disabled) { background: var(--secondary-active); transform: scale(0.92); }
+.dock-btn:disabled { opacity: 0.30; cursor: default; }
+.dock-sep { width: 1px; height: 14px; background: var(--hairline); margin: 0 3px; }
+
+/* Right Inspector — Authentic Miuix Preference List (Card + SmallTitle + BasicComponent) */
+.inspector {
+  padding: 4px 16px 20px 4px;
+  overflow-y: auto; overflow-x: hidden;
+  display: flex; flex-direction: column; gap: 14px;
+  background: var(--surface);
+}
+.inspector::-webkit-scrollbar { width: 5px; }
+.inspector::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 999px; }
+
+.section-label {
+  font-size: 12px; font-weight: 500; color: var(--small-title);
+  padding: 2px 14px 6px; letter-spacing: 0.01em;
+}
+
+/* Miuix Card: 16px radius, pure surfaceContainer, ZERO border, ZERO nested gray boxes */
+.miuix-card {
+  background: var(--surface-container);
+  border-radius: var(--radius-card);
+  overflow: visible;
+}
+
+/* Miuix BasicComponent Row (16px padding, balanced desktop density) */
+.miuix-row {
+  position: relative; width: 100%; min-height: 46px;
+  padding: 10px 16px; border: 0; background: transparent;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  text-align: left;
+}
+button.miuix-row {
+  cursor: pointer; transition: background 130ms ease;
+}
+button.miuix-row:first-child { border-radius: var(--radius-card) var(--radius-card) 0 0; }
+button.miuix-row:last-child { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+button.miuix-row:only-child { border-radius: var(--radius-card); }
+button.miuix-row:hover:not(:disabled) { background: var(--secondary-hover); }
+button.miuix-row:active:not(:disabled) { background: var(--secondary-active); }
+button.miuix-row:disabled { opacity: 0.4; cursor: default; }
+
+.row-title { font-size: 14px; font-weight: 500; color: var(--on-surface); white-space: nowrap; }
+.row-value {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 13px; color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.row-value svg { width: 14px; height: 14px; opacity: 0.65; }
+.row-divider { height: 1px; background: var(--hairline); margin: 0 16px; }
+
+/* Authentic Miuix SuperSlider (HyperOS Control-Center 28px filled capsule) */
+.slider-block { padding: 12px 16px 15px; display: flex; flex-direction: column; gap: 10px; }
+.slider-head { display: flex; align-items: center; justify-content: space-between; }
+.miuix-capsule {
+  position: relative; height: 28px; border-radius: 999px;
+  background: var(--slider-track); overflow: hidden;
+  cursor: pointer; touch-action: none; user-select: none;
+}
+.miuix-capsule.disabled { opacity: 0.45; pointer-events: none; }
+.miuix-capsule-fill {
+  position: absolute; top: 0; bottom: 0; left: 0; min-width: 28px;
+  border-radius: 999px; background: var(--primary);
+  transition: width 120ms var(--ease-out);
+}
+.miuix-capsule.dragging .miuix-capsule-fill { transition: none; }
+.miuix-capsule-fill::after {
+  content: ""; position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+  width: 4px; height: 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+}
+.miuix-capsule-ticks {
+  position: absolute; inset: 0; pointer-events: none;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px;
+}
+.miuix-capsule-ticks span {
+  width: 3px; height: 3px; border-radius: 50%;
+  background: rgba(128, 128, 128, 0.35);
+}
+
+/* Authentic Miuix ListPopup Menu (SuperDropdown) */
+.miuix-popup {
+  position: fixed; z-index: 40; min-width: 196px; padding: 6px;
+  border-radius: var(--radius-popup); background: var(--surface-popup);
+  box-shadow: var(--popup-shadow);
+  transform-origin: top right;
+  animation: popIn 150ms var(--ease-out);
+}
+.miuix-popup[hidden] { display: none; }
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.95) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.popup-item {
+  width: 100%; height: 42px; padding: 0 12px; border: 0; border-radius: 11px;
+  background: transparent; color: var(--on-surface);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 13.5px; font-weight: 500; cursor: pointer;
+  transition: background 120ms ease;
+}
+.popup-item:hover { background: var(--secondary-hover); }
+.popup-item.selected { background: var(--tertiary-container); color: var(--on-tertiary-container); font-weight: 600; }
+.popup-item small { font-size: 12px; font-weight: 400; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.popup-check { width: 15px; height: 15px; flex-shrink: 0; opacity: 0; }
+.popup-item.selected .popup-check { opacity: 1; }
+
+/* Compact Key-Value Status List inside Miuix Card (Zero nested gray cards!) */
+.kv-row {
+  min-height: 36px; padding: 6px 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 13px;
+}
+.kv-row span:first-child { color: var(--on-surface-variant); }
+.kv-row span:last-child { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--on-surface); }
+
+/* Understated Miuix Text-Button Footer Row inside Card */
+.card-actions {
+  display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center;
+  min-height: 46px;
+}
+.card-action-btn {
+  height: 46px; border: 0; background: transparent; cursor: pointer;
+  font-size: 13px; font-weight: 500; color: var(--primary);
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+.card-action-btn:first-child { border-radius: 0 0 0 var(--radius-card); }
+.card-action-btn:last-child { border-radius: 0 0 var(--radius-card) 0; }
+.card-action-btn:hover:not(:disabled) { background: var(--secondary-hover); }
+.card-action-btn:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
+.card-action-sep { width: 1px; height: 18px; background: var(--hairline); }
+
+/* Miuix Top Pill Toast (never overlaps stage dock) */
+.toast {
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+  max-width: min(420px, 88vw); padding: 9px 18px; border-radius: 999px;
+  background: var(--glass-bg); color: var(--on-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.12);
+  z-index: 50; font-size: 13px; font-weight: 500;
+}
+.toast[hidden] { display: none; }
+
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .inspector {
+    display: none; position: absolute; top: 0; right: 0; bottom: 0; width: 300px; max-width: 88vw;
+    padding: 8px 14px 20px; z-index: 15;
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.16);
+  }
+  .inspector.open { display: flex; }
+  .stage { padding: 6px 12px 58px; }
+}
 </style>
 </head>
 <body>
 <main class="app" id="app">
-  <header class="toolbar">
-    <div class="brand"><span class="brand-icon" aria-hidden="true">↗</span><div><strong>UniXNU 投屏</strong><small>USB DISPLAY & CONTROL</small></div></div>
-    <button id="start" class="primary" title="开始或恢复投屏">开始投屏</button>
-    <button id="stop" title="暂停传输并保留最后一帧">暂停</button>
-    <label class="toggle" id="controlLabel" title="开启后可在画面中使用鼠标和物理键盘"><input type="checkbox" id="control" disabled>电脑控制</label>
-    <span class="spacer"></span>
-    <button id="snapshot" title="请求手机截图并保存 PNG">截图</button>
-    <button id="rotate" title="顺时针旋转预览；Alt + →">旋转</button>
-    <span class="rotation" id="rotation">0°</span>
-    <select id="zoom" class="zoom" aria-label="显示缩放"><option value="fit">适应窗口</option><option value="1">100%</option><option value="0.5">50%</option><option value="1.5">150%</option></select>
-    <button id="fullscreen" title="全屏；Alt + F">全屏</button>
-    <button id="settings" class="settings-toggle" aria-controls="inspector" aria-expanded="false">设置</button>
-  </header>
-  <div class="workspace">
-    <div class="stage" id="stage" tabindex="0" aria-label="手机画面；开启电脑控制后可用鼠标和键盘操作">
-      <div class="empty" id="empty"><div class="outline-phone" aria-hidden="true"></div><h1>等待手机画面</h1><p>收到真实屏幕帧后显示。首次连接或切换分辨率时，传输可能需要几秒。</p></div>
-      <div class="display" id="display" hidden><canvas id="screen" role="img" aria-label="手机实际屏幕画面"></canvas></div>
+  <header class="topbar">
+    <div class="title-group">
+      <h1>Xiaomi Pad 7S Pro</h1>
+      <span class="status-note" id="statusText">连接中</span>
     </div>
-    <aside class="inspector" id="inspector" aria-label="投屏设置">
-      <h2 class="section-title">画面设置</h2>
-      <div class="setting"><label for="size">分辨率 · 最长边</label><select id="size"><option value="480">480 px · 节省带宽</option><option value="695" selected>695 px · 默认</option><option value="960">960 px</option><option value="1280">1280 px</option><option value="1920">1920 px</option><option value="2780">2780 px · 原生上限</option><option value="custom">自定义…</option></select><div class="custom" id="customSize" hidden><input id="maxSize" type="number" min="160" max="2780" value="695" step="1" aria-label="最长边像素"><span style="align-self:center;color:var(--muted)">px</span></div></div>
-      <div class="setting"><label for="fps">目标帧率上限</label><select id="fps"><option value="1">1 FPS · 默认</option><option value="2">2 FPS</option><option value="5">5 FPS</option><option value="10">10 FPS</option><option value="15">15 FPS</option><option value="30">30 FPS</option></select></div>
-      <button id="apply" style="width:100%">应用设置</button>
-      <p class="hint">保持手机画面比例。USB 原始像素传输的实际帧率取决于分辨率和带宽，目标值不是实测帧率。</p>
-      <hr class="divider">
-      <h2 class="section-title">设备操作</h2>
-      <div class="device-keys"><button data-key="back" disabled title="右键 / Alt + B">返回</button><button data-key="home" disabled title="中键 / Alt + H">主屏幕</button><button data-key="power" disabled title="Alt + P">电源</button><button data-key="volumedown" disabled title="Alt + ↓">音量 −</button><button data-key="volumeup" disabled title="Alt + ↑">音量 ＋</button><button id="release" disabled title="释放所有按下的鼠标和键盘按键">释放按键</button></div>
-      <p class="hint" id="inputStatus">正在查询设备控制能力…</p>
-      <hr class="divider">
-      <h2 class="section-title">传输状态</h2>
-      <dl class="facts"><dt>收到的分辨率</dt><dd id="dimensions">—</dd><dt>预览帧率</dt><dd id="actualFps">—</dd><dt>累计接收</dt><dd id="frameCount">0 帧</dd><dt>最近一帧</dt><dd id="age">—</dd></dl>
-      <hr class="divider">
-      <div class="shortcuts"><span>点击 / 长按 / 拖动</span><kbd>鼠标左键</kbd><span>上下滑动</span><kbd>滚轮</kbd><span>全屏</span><kbd>Alt F</kbd><span>向左 / 向右旋转</span><kbd>Alt ← / →</kbd></div>
-      <p class="hint">点击画面后使用物理键盘。输入法组字和剪贴板文本同步暂不支持。旋转仅改变电脑预览。</p>
+
+    <span class="spacer"></span>
+
+    <label class="control-toggle" id="controlLabel" title="开启后可用鼠标、滚轮与键盘直接操作平板">
+      <span class="lbl">反控</span>
+      <span class="miuix-switch sm">
+        <input type="checkbox" id="control" disabled aria-label="开启电脑反控">
+        <span class="track"><span class="thumb"></span></span>
+      </span>
+    </label>
+
+    <span class="topbar-sep" aria-hidden="true"></span>
+
+    <button id="snapshot" class="icon-btn" title="截屏并保存" aria-label="截屏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.2-1.8a1 1 0 0 1 .83-.45h2.94a1 1 0 0 1 .83.45L15.5 6h2A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/>
+        <circle cx="12" cy="12.5" r="3.2"/>
+      </svg>
+    </button>
+    <button id="rotate" class="icon-btn" title="顺时针旋转 (Alt + →)" aria-label="旋转">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5"/><path d="M20 4v4.5h-4.5"/>
+      </svg>
+    </button>
+    <button id="fullscreen" class="icon-btn" title="全屏 (Alt + F)" aria-label="全屏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3M16 20h3a1 1 0 0 0 1-1v-3"/>
+      </svg>
+    </button>
+    <button id="themeBtn" class="icon-btn" title="切换外观" aria-label="切换主题">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>
+      </svg>
+    </button>
+    <button id="settings" class="icon-btn active" aria-controls="inspector" aria-expanded="true" title="设置" aria-label="展开或收起设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/>
+      </svg>
+    </button>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <div class="stage" id="stage" tabindex="0" aria-label="平板实时画面">
+      <div class="empty" id="empty">
+        <h2>等待设备画面</h2>
+        <p>通过 USB-C 连接后自动显示实时屏幕</p>
+      </div>
+
+      <div class="display" id="display" hidden>
+        <canvas id="screen" role="img" aria-label="设备屏幕"></canvas>
+        <div class="touch-overlay" id="touchOverlay" aria-hidden="true"></div>
+      </div>
+
+      <nav class="dock" aria-label="设备按键">
+        <button class="dock-btn" data-key="back" disabled title="返回 (右键 / Alt + B)" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 6l-6 6 6 6"/>
+          </svg>
+        </button>
+        <button class="dock-btn" data-key="home" disabled title="主屏幕 (中键 / Alt + H)" aria-label="主屏幕">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="5" width="14" height="14" rx="4"/>
+          </svg>
+        </button>
+        <button class="dock-btn" id="dockUnlock" disabled title="底部上滑" aria-label="底部上滑">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 18V7M7.5 11.5L12 7l4.5 4.5"/>
+          </svg>
+        </button>
+        <span class="dock-sep" aria-hidden="true"></span>
+        <button class="dock-btn" data-key="volumedown" disabled title="音量减 (Alt + ↓)" aria-label="音量减">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 6.5L6.8 10H4v4h2.8L11 17.5z"/><path d="M15.5 12h4.5"/>
+          </svg>
+        </button>
+        <button class="dock-btn" data-key="volumeup" disabled title="音量加 (Alt + ↑)" aria-label="音量加">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 6.5L6.8 10H4v4h2.8L11 17.5z"/><path d="M15.5 12h4.5M17.75 9.75v4.5"/>
+          </svg>
+        </button>
+        <button class="dock-btn" data-key="power" disabled title="电源 (Alt + P)" aria-label="电源">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4.5v6.5"/><path d="M16.8 7.2a7 7 0 1 1-9.6 0"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+
+    <aside class="inspector" id="inspector" aria-label="设置">
+      <div>
+        <div class="section-label">画面</div>
+        <div class="miuix-card">
+          <button type="button" class="miuix-row" id="resRow" aria-haspopup="listbox">
+            <span class="row-title">分辨率</span>
+            <span class="row-value">
+              <span id="resLabel">1280 × 854</span>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 6.2L8 3.5l3 2.7M5 9.8l3 2.7 3-2.7"/>
+              </svg>
+            </span>
+          </button>
+          <div class="row-divider"></div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="row-title">帧率上限</span>
+              <span class="row-value" id="fpsReadout">60 fps</span>
+            </div>
+            <div class="miuix-capsule" id="fpsSlider" role="slider" tabindex="0" aria-label="帧率上限" aria-valuemin="15" aria-valuemax="60" aria-valuenow="60">
+              <div class="miuix-capsule-fill" id="fpsFill" style="width:100%"></div>
+              <div class="miuix-capsule-ticks" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            </div>
+          </div>
+          <div class="row-divider"></div>
+
+          <label class="miuix-row" style="cursor:pointer">
+            <span class="row-title">增量压缩</span>
+            <span class="miuix-switch">
+              <input type="checkbox" id="gsc2Toggle" checked aria-label="增量压缩">
+              <span class="track"><span class="thumb"></span></span>
+            </span>
+          </label>
+          <div class="row-divider"></div>
+
+          <button type="button" class="miuix-row" id="zoomRow" aria-haspopup="listbox">
+            <span class="row-title">显示比例</span>
+            <span class="row-value">
+              <span id="zoomLabel">适应窗口</span>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 6.2L8 3.5l3 2.7M5 9.8l3 2.7 3-2.7"/>
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">操控</div>
+        <div class="miuix-card">
+          <label class="miuix-row" style="cursor:pointer">
+            <span class="row-title">触点光斑</span>
+            <span class="miuix-switch">
+              <input type="checkbox" id="touchRipple" checked aria-label="触点光斑">
+              <span class="track"><span class="thumb"></span></span>
+            </span>
+          </label>
+          <div class="row-divider"></div>
+
+          <label class="miuix-row" style="cursor:pointer">
+            <span class="row-title">平滑滚轮</span>
+            <span class="miuix-switch">
+              <input type="checkbox" id="smoothWheel" checked aria-label="平滑滚轮">
+              <span class="track"><span class="thumb"></span></span>
+            </span>
+          </label>
+          <div class="row-divider"></div>
+
+          <button type="button" class="miuix-row" id="gestureControlCenter" disabled>
+            <span class="row-title">下拉控制中心</span>
+            <span class="row-value">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 3.5L10.5 8 6 12.5"/>
+              </svg>
+            </span>
+          </button>
+          <div class="row-divider"></div>
+
+          <button type="button" class="miuix-row" id="release" disabled>
+            <span class="row-title">释放触控与按键</span>
+            <span class="row-value">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 3.5L10.5 8 6 12.5"/>
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">连接</div>
+        <div class="miuix-card">
+          <div class="kv-row"><span>帧率</span><span id="actualFps">—</span></div>
+          <div class="row-divider"></div>
+          <div class="kv-row"><span>速率</span><span id="bandwidth">—</span></div>
+          <div class="row-divider"></div>
+          <div class="kv-row"><span>采样</span><span id="capLatency">—</span></div>
+          <div class="row-divider"></div>
+          <div class="kv-row"><span>协议</span><span id="transportMode">GSC2</span></div>
+          <div class="row-divider"></div>
+          <div class="card-actions">
+            <button type="button" class="card-action-btn" id="streamToggle">暂停画面</button>
+            <span class="card-action-sep" aria-hidden="true"></span>
+            <a class="card-action-btn" href="/frame.png" download="xiaomi-pad-7s-pro.png" id="download">导出原图</a>
+          </div>
+        </div>
+      </div>
     </aside>
   </div>
-  <footer class="footer"><span class="connection"><span class="dot" id="dot"></span><span id="connection">正在连接</span></span><span class="message" id="message" role="status" aria-live="polite">等待本地投屏服务…</span><a class="download" href="/frame.png" download="unixnu-screen.png" id="download" hidden>保存最新 PNG</a></footer>
 </main>
+
+<!-- Authentic Miuix Floating ListPopup Menus -->
+<div class="miuix-popup" id="resPopup" role="listbox" hidden></div>
+<div class="miuix-popup" id="zoomPopup" role="listbox" hidden></div>
 <div class="toast" id="toast" hidden role="status"></div>
+
 <script>
 'use strict';
 const TOKEN = '__VIEWER_TOKEN__';
 const $ = id => document.getElementById(id);
-const screen = $('screen'), stage = $('stage'), display = $('display');
-const canvas = screen.getContext('2d', {alpha:false});
-let state = {}, frame = 0, rotation = 0, online = false, enabled = false, busyControl = false, controlFailed = false;
-let width = 0, height = 0, receivedAt = 0, paused = false, settingsDirty = false;
-let activePointer = null, pendingMove = null, moveTimer = null, lastMoveAt = 0;
-let pendingScroll = null, scrollTimer = null;
-let lastPoint = {x:32768,y:32768}, heldKeys = new Set(), requestQueue = [], sending = false;
-let toastTimer = null, sampleAt = performance.now(), painted = 0, samplePainted = 0;
-window.screenPreviewStats = () => ({painted, frame});
-const keyboardCodes=new Set(['Enter','Escape','Backspace','Tab','Space','Minus','Equal','BracketLeft','BracketRight','Backslash','Semicolon','Quote','Backquote','Comma','Period','Slash','CapsLock','PrintScreen','ScrollLock','Pause','Insert','Home','PageUp','Delete','End','PageDown','ArrowRight','ArrowLeft','ArrowDown','ArrowUp','NumLock','NumpadDivide','NumpadMultiply','NumpadSubtract','NumpadAdd','NumpadEnter','NumpadDecimal','ContextMenu','ControlLeft','ControlRight','ShiftLeft','ShiftRight','AltLeft','AltRight','MetaLeft','MetaRight',...Array.from({length:26},(_,i)=>'Key'+String.fromCharCode(65+i)),...Array.from({length:10},(_,i)=>'Digit'+i),...Array.from({length:10},(_,i)=>'Numpad'+i),...Array.from({length:12},(_,i)=>'F'+(i+1))]);
+const screen = $('screen'), stage = $('stage'), display = $('display'), touchOverlay = $('touchOverlay');
 
-function message(text, error=false) { $('message').textContent=text; $('message').classList.toggle('error',error); }
-function toast(text) { $('toast').textContent=text; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(() => $('toast').hidden=true,3200); }
+const RES_OPTIONS = [
+  { size: 480,  name: '480p',  sub: '480 × 320' },
+  { size: 960,  name: '960p',  sub: '960 × 640' },
+  { size: 1280, name: '1280p', sub: '1280 × 854' },
+  { size: 1600, name: '1600p', sub: '1600 × 1068' },
+  { size: 1920, name: '1920p', sub: '1920 × 1282' },
+];
+const FPS_STEPS = [15, 30, 45, 60];
+const ZOOM_OPTIONS = [
+  { value: 'fit',  name: '适应窗口' },
+  { value: '1',    name: '100%' },
+  { value: '0.75', name: '75%' },
+  { value: '1.5',  name: '150%' },
+];
+
+/* ---- Theme (Auto / Light / Dark) ---- */
+const THEME_ORDER = ['auto', 'light', 'dark'];
+let currentTheme = localStorage.getItem('unixnu_miuix_theme') || 'auto';
+if (!THEME_ORDER.includes(currentTheme)) currentTheme = 'auto';
+function applyTheme(mode) {
+  currentTheme = mode;
+  document.documentElement.setAttribute('data-theme', mode);
+  localStorage.setItem('unixnu_miuix_theme', mode);
+  $('themeBtn').title = mode === 'auto' ? '外观：跟随系统' : mode === 'light' ? '外观：浅色' : '外观：深色';
+}
+applyTheme(currentTheme);
+$('themeBtn').onclick = () => {
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(currentTheme) + 1) % THEME_ORDER.length];
+  applyTheme(next);
+  toast(next === 'auto' ? '跟随系统外观' : next === 'light' ? '已切换浅色外观' : '已切换深色外观');
+};
+
+/* ---- WebGL2 RGB565 Tile Renderer (+ Canvas2D Fallback) ---- */
+const Renderer = (() => {
+  let gl = null, tex = null, prog = null, ctx2d = null, img2d = null;
+  let w = 0, h = 0, mode = 'init';
+  const tileU16 = new Uint16Array(64 * 32);
+  let fullU16 = new Uint16Array(0);
+  const R5 = new Uint8Array(32), G6 = new Uint8Array(64), B5 = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) { R5[i] = (i << 3) | (i >> 2); B5[i] = (i << 3) | (i >> 2); }
+  for (let i = 0; i < 64; i++) { G6[i] = (i << 2) | (i >> 4); }
+
+  function initWebGL() {
+    try {
+      const ctx = screen.getContext('webgl2', {
+        alpha: false, antialias: false, depth: false, stencil: false,
+        preserveDrawingBuffer: true, powerPreference: 'high-performance',
+      });
+      if (!ctx) return false;
+      const vsSrc = `#version 300 es
+        const vec2 P[4] = vec2[4](vec2(-1,-1), vec2(1,-1), vec2(-1,1), vec2(1,1));
+        const vec2 T[4] = vec2[4](vec2(0,1), vec2(1,1), vec2(0,0), vec2(1,0));
+        out vec2 vUv;
+        void main() { gl_Position = vec4(P[gl_VertexID], 0.0, 1.0); vUv = T[gl_VertexID]; }`;
+      const fsSrc = `#version 300 es
+        precision mediump float;
+        uniform sampler2D uTex;
+        in vec2 vUv;
+        out vec4 oColor;
+        void main() { oColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
+      const comp = (type, src) => {
+        const s = ctx.createShader(type);
+        ctx.shaderSource(s, src);
+        ctx.compileShader(s);
+        if (!ctx.getShaderParameter(s, ctx.COMPILE_STATUS)) throw new Error(ctx.getShaderInfoLog(s));
+        return s;
+      };
+      const p = ctx.createProgram();
+      ctx.attachShader(p, comp(ctx.VERTEX_SHADER, vsSrc));
+      ctx.attachShader(p, comp(ctx.FRAGMENT_SHADER, fsSrc));
+      ctx.linkProgram(p);
+      if (!ctx.getProgramParameter(p, ctx.LINK_STATUS)) throw new Error(ctx.getProgramInfoLog(p));
+      ctx.useProgram(p);
+      const t = ctx.createTexture();
+      ctx.bindTexture(ctx.TEXTURE_2D, t);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MIN_FILTER, ctx.LINEAR);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MAG_FILTER, ctx.LINEAR);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_S, ctx.CLAMP_TO_EDGE);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_T, ctx.CLAMP_TO_EDGE);
+      ctx.pixelStorei(ctx.UNPACK_ALIGNMENT, 2);
+      gl = ctx; tex = t; prog = p; mode = 'WebGL2';
+      return true;
+    } catch (_) {
+      gl = null;
+      return false;
+    }
+  }
+  function ensure2D() {
+    if (!ctx2d) { ctx2d = screen.getContext('2d', { alpha: false }); mode = 'Canvas2D'; }
+  }
+  if (!initWebGL()) ensure2D();
+
+  function resize(nw, nh) {
+    if (nw === w && nh === h) return false;
+    w = screen.width = nw; h = screen.height = nh;
+    if (gl) {
+      gl.viewport(0, 0, nw, nh);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, nw, nh, 0, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, null);
+    } else if (ctx2d) {
+      img2d = ctx2d.createImageData(nw, nh);
+    }
+    return true;
+  }
+
+  function decodeRle565(bytes, offset, len, pixelCount, outU16) {
+    const cache = new Uint16Array(64);
+    let pos = offset, end = offset + len, out = 0;
+    while (pos < end && out < pixelCount) {
+      const ctrl = bytes[pos++];
+      if (ctrl < 0x80) {
+        const n = ctrl + 1;
+        const px = bytes[pos] | (bytes[pos + 1] << 8);
+        pos += 2;
+        cache[((px * 0x9E37) >> 10) & 63] = px;
+        outU16.fill(px, out, out + n);
+        out += n;
+      } else if (ctrl < 0xC0) {
+        const n = (ctrl & 0x3F) + 1;
+        for (let k = 0; k < n; k++) {
+          const px = bytes[pos] | (bytes[pos + 1] << 8);
+          pos += 2;
+          cache[((px * 0x9E37) >> 10) & 63] = px;
+          outU16[out++] = px;
+        }
+      } else {
+        outU16[out++] = cache[ctrl & 63];
+      }
+    }
+    return out === pixelCount;
+  }
+
+  function uploadTileU16(tx, ty, tw, th, u16) {
+    if (gl) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, tx, ty, tw, th, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, u16);
+    } else if (ctx2d && img2d) {
+      const rgba = img2d.data;
+      let si = 0;
+      for (let r = 0; r < th; r++) {
+        let di = ((ty + r) * w + tx) * 4;
+        for (let c = 0; c < tw; c++) {
+          const px = u16[si++];
+          rgba[di] = R5[(px >> 11) & 31];
+          rgba[di + 1] = G6[(px >> 5) & 63];
+          rgba[di + 2] = B5[px & 31];
+          rgba[di + 3] = 255;
+          di += 4;
+        }
+      }
+    }
+  }
+
+  function present() {
+    if (gl) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    else if (ctx2d && img2d) ctx2d.putImageData(img2d, 0, 0);
+  }
+
+  function drawBitmap(bitmap) {
+    const resized = resize(bitmap.width, bitmap.height);
+    if (gl) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, bitmap);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } else if (ctx2d) {
+      ctx2d.drawImage(bitmap, 0, 0);
+    }
+    return resized;
+  }
+
+  function applyVfm2(arrayBuf) {
+    const dv = new DataView(arrayBuf);
+    if (arrayBuf.byteLength < 24) return null;
+    if (dv.getUint8(0) !== 0x56 || dv.getUint8(1) !== 0x46 || dv.getUint8(2) !== 0x4D || dv.getUint8(3) !== 0x32) return null;
+    const seq = dv.getUint32(4, true);
+    const nw = dv.getUint16(12, true);
+    const nh = dv.getUint16(14, true);
+    const proto = dv.getUint8(16);
+    const flags = dv.getUint8(17);
+    const tileCount = dv.getUint16(18, true);
+    const capUs = dv.getUint16(20, true);
+    const resized = resize(nw, nh);
+    const bytes = new Uint8Array(arrayBuf);
+    let pos = 24;
+    for (let i = 0; i < tileCount; i++) {
+      if (pos + 14 > arrayBuf.byteLength) break;
+      const codec = dv.getUint8(pos);
+      const tx = dv.getUint16(pos + 2, true);
+      const ty = dv.getUint16(pos + 4, true);
+      const tw = dv.getUint16(pos + 6, true);
+      const th = dv.getUint16(pos + 8, true);
+      const plen = dv.getUint32(pos + 10, true);
+      pos += 14;
+      if (pos + plen > arrayBuf.byteLength) break;
+      const pxCount = tw * th;
+      if (codec === 2) {
+        const target = pxCount <= tileU16.length ? tileU16 : (fullU16.length >= pxCount ? fullU16 : (fullU16 = new Uint16Array(pxCount)));
+        if (decodeRle565(bytes, pos, plen, pxCount, target)) uploadTileU16(tx, ty, tw, th, target.subarray(0, pxCount));
+      } else if (codec === 1 && plen === pxCount * 2) {
+        let view;
+        if ((pos & 1) === 0) {
+          view = new Uint16Array(arrayBuf, pos, pxCount);
+        } else {
+          if (fullU16.length < pxCount) fullU16 = new Uint16Array(pxCount);
+          for (let k = 0; k < pxCount; k++) fullU16[k] = bytes[pos + k * 2] | (bytes[pos + k * 2 + 1] << 8);
+          view = fullU16.subarray(0, pxCount);
+        }
+        uploadTileU16(tx, ty, tw, th, view);
+      }
+      pos += plen;
+    }
+    present();
+    return { seq, nw, nh, proto, flags, tileCount, capUs, resized };
+  }
+
+  return { applyVfm2, drawBitmap, getMode: () => mode };
+})();
+
+/* ---- Application State ---- */
+let state = {}, frame = 0, rotation = 0, online = false, enabled = false, busyControl = false, controlFailed = false;
+let width = 0, height = 0, paused = false;
+let cfgSize = 1280, cfgFps = 60, zoomMode = 'fit', draggingFps = false;
+let activePointer = null, pendingMove = null, moveTimer = null, lastMoveAt = 0;
+let multiPointers = new Map();
+let wheelState = { active: false, x: 32768, y: 32768, vx: 0, vy: 0, timer: null, releaseTimer: null };
+let pinchTimer = null, pinchActive = false;
+let lastPoint = { x: 32768, y: 32768 }, heldKeys = new Set(), requestQueue = [], sending = false;
+let toastTimer = null, sampleAt = performance.now(), painted = 0, samplePainted = 0, latestFps = 0;
+let ws = null, wsConnected = false, wsReqSeq = 0, wsPending = new Map(), wsReconnectTimer = null;
+const touchDots = new Map();
+
+window.screenPreviewStats = () => ({ painted, frame, wsConnected, renderer: Renderer.getMode() });
+window.__mirrorStats = window.screenPreviewStats;
+
+const keyboardCodes = new Set([
+  'Enter','Escape','Backspace','Tab','Space','Minus','Equal','BracketLeft','BracketRight','Backslash',
+  'Semicolon','Quote','Backquote','Comma','Period','Slash','CapsLock','PrintScreen','ScrollLock','Pause',
+  'Insert','Home','PageUp','Delete','End','PageDown','ArrowRight','ArrowLeft','ArrowDown','ArrowUp',
+  'NumLock','NumpadDivide','NumpadMultiply','NumpadSubtract','NumpadAdd','NumpadEnter','NumpadDecimal',
+  'ContextMenu','ControlLeft','ControlRight','ShiftLeft','ShiftRight','AltLeft','AltRight','MetaLeft','MetaRight',
+  ...Array.from({ length: 26 }, (_, i) => 'Key' + String.fromCharCode(65 + i)),
+  ...Array.from({ length: 10 }, (_, i) => 'Digit' + i),
+  ...Array.from({ length: 10 }, (_, i) => 'Numpad' + i),
+  ...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)),
+]);
+
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2400);
+}
 function canControl() {
   const freshStream = state.connection_start_wire_frames === undefined || state.wire_frames > state.connection_start_wire_frames;
   return enabled && online && state.input_available === true && state.connection === 'diagnostic' && !paused && frame > 0 && freshStream;
 }
 function hasCapability(name) { return state.input_capabilities?.[name] === true; }
 function canTouch() { return canControl() && hasCapability('touch'); }
+
 function modifiers(event) {
-  let mask=0;
-  for(const [flag,left,right,bit] of [['ctrlKey','ControlLeft','ControlRight',1],['shiftKey','ShiftLeft','ShiftRight',2],['altKey','AltLeft','AltRight',4],['metaKey','MetaLeft','MetaRight',8]]) {
-    if(heldKeys.has(left)) mask|=bit;
-    if(heldKeys.has(right)) mask|=bit<<4;
-    if(event[flag]&&!heldKeys.has(left)&&!heldKeys.has(right)) mask|=bit;
+  let mask = 0;
+  for (const [flag, left, right, bit] of [
+    ['ctrlKey','ControlLeft','ControlRight',1],
+    ['shiftKey','ShiftLeft','ShiftRight',2],
+    ['altKey','AltLeft','AltRight',4],
+    ['metaKey','MetaLeft','MetaRight',8],
+  ]) {
+    if (heldKeys.has(left)) mask |= bit;
+    if (heldKeys.has(right)) mask |= bit << 4;
+    if (event[flag] && !heldKeys.has(left) && !heldKeys.has(right)) mask |= bit;
   }
   return mask;
 }
 
+/* ---- Touch Ripples ---- */
+function showTouchDot(key, normX, normY) {
+  if (!$('touchRipple').checked) return;
+  let el = touchDots.get(key);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'touch-dot';
+    touchOverlay.appendChild(el);
+    touchDots.set(key, el);
+  }
+  el.style.left = (normX * 100) + '%';
+  el.style.top = (normY * 100) + '%';
+  el.style.opacity = '1';
+}
+function hideTouchDot(key) {
+  const el = touchDots.get(key);
+  if (!el) return;
+  touchDots.delete(key);
+  el.style.opacity = '0';
+  setTimeout(() => el.remove(), 150);
+}
+function clearAllTouchDots() {
+  for (const key of [...touchDots.keys()]) hideTouchDot(key);
+}
+
+/* ---- Control Transport (Persistent WS + HTTP Fallback) ---- */
+function sendFast(payload) {
+  if (wsConnected && ws && ws.readyState === WebSocket.OPEN) {
+    try { ws.send(JSON.stringify(payload)); return Promise.resolve({ queued: true }); } catch (_) {}
+  }
+  return send(payload);
+}
 function send(payload) {
-  return new Promise((resolve,reject) => {
-    if (requestQueue.length >= 96) { reject(new Error('操作积压，请等待设备响应')); return; }
-    requestQueue.push({payload,resolve,reject});
+  if (wsConnected && ws && ws.readyState === WebSocket.OPEN) {
+    return new Promise((resolve, reject) => {
+      const id = ++wsReqSeq;
+      const timer = setTimeout(() => { wsPending.delete(id); reject(new Error('响应超时')); }, 4000);
+      wsPending.set(id, { resolve, reject, timer });
+      try { ws.send(JSON.stringify({ ...payload, _id: id })); }
+      catch (err) { clearTimeout(timer); wsPending.delete(id); reject(err); }
+    });
+  }
+  return new Promise((resolve, reject) => {
+    if (requestQueue.length >= 96) { reject(new Error('操作积压，请稍候')); return; }
+    requestQueue.push({ payload, resolve, reject });
     pump();
   });
 }
 async function pump() {
-  if(sending) return;
-  sending=true;
-  while(requestQueue.length) {
-    const item=requestQueue.shift();
+  if (sending) return;
+  sending = true;
+  while (requestQueue.length) {
+    const item = requestQueue.shift();
     try {
-      const response=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json','X-Screen-Token':TOKEN},body:JSON.stringify(item.payload),signal:AbortSignal.timeout(5000)});
-      const result=await response.json();
-      if(!response.ok) throw new Error(result.error||'设备未接受操作');
+      const response = await fetch('/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Screen-Token': TOKEN },
+        body: JSON.stringify(item.payload),
+        signal: AbortSignal.timeout(5000),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '操作未接受');
       item.resolve(result);
-    } catch(error) {
+    } catch (error) {
       item.reject(error);
-      if(['touch','key','scroll'].includes(item.payload.action)) {
-        enabled=false;controlFailed=true;$('control').checked=false;activePointer=null;heldKeys.clear();cancelMove();cancelScroll();
-        requestQueue=requestQueue.filter(queued=>{
-          if(['touch','key','scroll','heartbeat'].includes(queued.payload.action)) {queued.resolve(null);return false;}
-          return true;
-        });
-        emergencyRelease(true);refreshControls();
-      }
+      if (['touch','mt','key','scroll'].includes(item.payload.action)) abortLocalControl();
     }
   }
-  sending=false;
+  sending = false;
 }
-function operate(payload) { return send(payload).catch(error => { message(error.message,true);toast(error.message);return null; }); }
-function emergencyRelease(disable=false) {
-  fetch('/control',{method:'POST',headers:{'Content-Type':'application/json','X-Screen-Token':TOKEN},body:JSON.stringify(disable?{action:'control',enabled:false}:{action:'release'}),keepalive:true}).catch(()=>{});
-}
-function cancelMove() { clearTimeout(moveTimer); moveTimer=null; pendingMove=null; }
-function cancelScroll() { clearTimeout(scrollTimer);scrollTimer=null;pendingScroll=null; }
-function release() {
-  cancelMove();cancelScroll();
-  activePointer=null; heldKeys.clear();
-  requestQueue=requestQueue.filter(item => {
-    if(['touch','key','scroll'].includes(item.payload.action)) { item.resolve({discarded:true}); return false; }
+function abortLocalControl() {
+  enabled = false; controlFailed = true; $('control').checked = false;
+  activePointer = null; multiPointers.clear(); heldKeys.clear();
+  cancelMove(); cancelWheel(); cancelPinch(); clearAllTouchDots();
+  requestQueue = requestQueue.filter(q => {
+    if (['touch','mt','key','scroll','heartbeat'].includes(q.payload.action)) { q.resolve(null); return false; }
     return true;
   });
-  return operate({action:'release'});
+  emergencyRelease(true);
+  refreshControls();
 }
-function refreshControls() {
-  const diagnostic=online && state.connection==='diagnostic';
-  $('control').disabled=!diagnostic || !state.input_available || busyControl;
-  $('control').checked=enabled;
-  $('controlLabel').classList.toggle('enabled',enabled);
-  display.classList.toggle('interactive',canTouch());
-  for(const button of document.querySelectorAll('[data-key]')) button.disabled=!canControl()||!hasCapability(button.dataset.key==='back'?'keyboard':'buttons');
-  $('release').disabled=!canControl();
-  for(const id of ['start','stop','snapshot','apply']) $(id).disabled=!diagnostic;
-  $('download').hidden=!frame;
-  $('inputStatus').textContent=state.connection==='shell'?'Shell 会话中，电脑控制已暂停。':state.input_available?(enabled?'电脑控制已开启；窗口失焦时自动释放按键。':'设备支持控制，开启「电脑控制」后操作。'):(state.input_status||'设备尚未报告控制能力；需要包含远程输入支持的新内核。');
+function operate(payload, fast = false) {
+  return (fast ? sendFast(payload) : send(payload)).catch(error => {
+    toast(error.message);
+    return null;
+  });
 }
-function layout() {
-  $('app').style.setProperty('--toolbar-height',document.querySelector('.toolbar').getBoundingClientRect().height+'px');
-  if(!width || !height) return;
-  const sideways=rotation%180!==0, rw=sideways?height:width, rh=sideways?width:height;
-  const padding=innerWidth<=620?28:48;
-  const scale=$('zoom').value==='fit'?Math.min(Math.max(1,stage.clientWidth-padding)/rw,Math.max(1,stage.clientHeight-padding)/rh):Number($('zoom').value);
-  display.style.width=(rw*scale)+'px'; display.style.height=(rh*scale)+'px';
-  screen.style.width=(width*scale)+'px'; screen.style.height=(height*scale)+'px';
-  screen.style.transform=`translate(-50%,-50%) rotate(${rotation}deg)`;
+function emergencyRelease(disable = false) {
+  fetch('/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Screen-Token': TOKEN },
+    body: JSON.stringify(disable ? { action: 'control', enabled: false } : { action: 'release' }),
+    keepalive: true,
+  }).catch(() => {});
 }
-function point(event,clamp=false) {
-  const bounds=display.getBoundingClientRect();
-  if(!bounds.width || !bounds.height) return null;
-  let x=(event.clientX-bounds.left)/bounds.width, y=(event.clientY-bounds.top)/bounds.height;
-  if(!clamp && (x<0 || x>1 || y<0 || y>1)) return null;
-  x=Math.max(0,Math.min(1,x)); y=Math.max(0,Math.min(1,y));
-  let u=x,v=y;
-  if(rotation===90) {u=y;v=1-x;}
-  else if(rotation===180) {u=1-x;v=1-y;}
-  else if(rotation===270) {u=1-y;v=x;}
-  return {x:Math.round(u*65535),y:Math.round(v*65535)};
+function cancelMove() { clearTimeout(moveTimer); moveTimer = null; pendingMove = null; }
+function cancelWheel() {
+  clearInterval(wheelState.timer); wheelState.timer = null;
+  clearTimeout(wheelState.releaseTimer); wheelState.releaseTimer = null;
+  if (wheelState.active) {
+    wheelState.active = false;
+    sendFast({ action: 'touch', phase: 'up', x: wheelState.x, y: wheelState.y }).catch(() => {});
+    hideTouchDot('wheel');
+  }
+  wheelState.vx = 0; wheelState.vy = 0;
 }
-function flushMove() {
-  clearTimeout(moveTimer); moveTimer=null;
-  if(pendingMove) { const payload=pendingMove; pendingMove=null; lastMoveAt=performance.now(); operate(payload); }
+function cancelPinch() {
+  clearInterval(pinchTimer); pinchTimer = null;
+  if (pinchActive) {
+    pinchActive = false;
+    sendFast({ action: 'mt', points: [] }).catch(() => {});
+    hideTouchDot('pinch0'); hideTouchDot('pinch1');
+  }
 }
-function flushScroll() {
-  scrollTimer=null;
-  if(!pendingScroll) return;
-  const payload=pendingScroll;pendingScroll=null;
-  payload.delta_x=Math.round(payload.delta_x);payload.delta_y=Math.round(payload.delta_y);
-  if(payload.delta_x||payload.delta_y) operate(payload);
-}
-function rotate(delta) { release(); rotation=(rotation+delta+360)%360; $('rotation').textContent=rotation+'°'; layout(); }
-async function fullscreen() {
-  try { if(document.fullscreenElement) await document.exitFullscreen(); else await $('app').requestFullscreen(); }
-  catch(error) { message('无法进入全屏：'+error.message,true); }
-}
-async function buttonPress(key) {
-  if(!canControl() || !hasCapability(key==='back'?'keyboard':'buttons')) return;
-  if(!await operate({action:'key',key,pressed:true})) return;
-  await operate({action:'key',key,pressed:false});
+function release() {
+  cancelMove(); cancelWheel(); cancelPinch(); clearAllTouchDots();
+  activePointer = null; multiPointers.clear(); heldKeys.clear();
+  requestQueue = requestQueue.filter(item => {
+    if (['touch','mt','key','scroll'].includes(item.payload.action)) { item.resolve({ discarded: true }); return false; }
+    return true;
+  });
+  return operate({ action: 'release' });
 }
 
-display.addEventListener('pointerdown',event => {
-  stage.focus({preventScroll:true});
-  if(!canControl() || activePointer!==null) return;
-  if(event.button===2) {event.preventDefault();buttonPress('back');return;}
-  if(event.button===1) {event.preventDefault();buttonPress('home');return;}
-  if(event.button!==0 || !canTouch()) return;
-  const at=point(event); if(!at) return;
-  cancelScroll();
-  event.preventDefault(); activePointer=event.pointerId; lastPoint=at;
-  display.setPointerCapture(event.pointerId);
-  operate({action:'touch',phase:'down',...at});
-});
-display.addEventListener('pointermove',event => {
-  if(event.pointerId!==activePointer || !canTouch()) return;
-  event.preventDefault(); lastPoint=point(event,true);
-  pendingMove={action:'touch',phase:'move',...lastPoint};
-  if(!moveTimer) moveTimer=setTimeout(flushMove,Math.max(0,34-(performance.now()-lastMoveAt)));
-});
-function endPointer(event,cancel=false) {
-  if(event.pointerId!==activePointer) return;
-  event.preventDefault(); flushMove();
-  const at=point(event,true)||lastPoint;
-  activePointer=null;
-  if(display.hasPointerCapture(event.pointerId)) display.releasePointerCapture(event.pointerId);
-  operate({action:'touch',phase:cancel?'cancel':'up',...at});
+/* ---- Miuix ListPopup (SuperDropdown) ---- */
+const CHECK_SVG = `<svg class="popup-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5L6.5 11.5L12.5 5"/></svg>`;
+let openPopup = null;
+function closePopups() {
+  if (openPopup) { openPopup.hidden = true; openPopup = null; }
 }
-display.addEventListener('pointerup',event=>endPointer(event));
-display.addEventListener('pointercancel',event=>endPointer(event,true));
-display.addEventListener('lostpointercapture',()=>{if(activePointer!==null) release();});
-display.addEventListener('contextmenu',event=>{if(canControl()) event.preventDefault();});
-display.addEventListener('auxclick',event=>{if(canControl()) event.preventDefault();});
-display.addEventListener('wheel',event=>{
-  if(!canTouch() || activePointer!==null) return;
-  const at=point(event); if(!at) return;
-  event.preventDefault();
-  const unit=event.deltaMode===1?16:event.deltaMode===2?stage.clientHeight:1;
-  let dx=Math.max(-1000,Math.min(1000,event.deltaX*unit)),dy=Math.max(-1000,Math.min(1000,event.deltaY*unit));
-  if(rotation===90) [dx,dy]=[dy,-dx];
-  else if(rotation===180) [dx,dy]=[-dx,-dy];
-  else if(rotation===270) [dx,dy]=[-dy,dx];
-  pendingScroll={action:'scroll',...at,delta_x:Math.max(-1000,Math.min(1000,(pendingScroll?.delta_x||0)+dx)),delta_y:Math.max(-1000,Math.min(1000,(pendingScroll?.delta_y||0)+dy))};
-  if(!scrollTimer) scrollTimer=setTimeout(flushScroll,100);
-},{passive:false});
-stage.addEventListener('keydown',event=>{
-  if(event.altKey && !event.ctrlKey && !event.metaKey) {
-    const shortcuts={KeyF:fullscreen,ArrowLeft:()=>rotate(-90),ArrowRight:()=>rotate(90),KeyH:()=>buttonPress('home'),KeyB:()=>buttonPress('back'),KeyP:()=>buttonPress('power'),ArrowUp:()=>buttonPress('volumeup'),ArrowDown:()=>buttonPress('volumedown')};
-    if(shortcuts[event.code]) {event.preventDefault();if(!event.repeat) {release();shortcuts[event.code]();}return;}
+function showPopup(popupEl, anchorEl, items, currentValue, onSelect) {
+  if (openPopup === popupEl) { closePopups(); return; }
+  closePopups();
+  popupEl.innerHTML = items.map(it => {
+    const val = String(it.size ?? it.value);
+    const sel = val === String(currentValue);
+    return `<button type="button" class="popup-item${sel ? ' selected' : ''}" role="option" aria-selected="${sel}" data-val="${val}">
+      <span>${it.name}${it.sub ? ` <small>${it.sub}</small>` : ''}</span>${CHECK_SVG}
+    </button>`;
+  }).join('');
+  for (const btn of popupEl.querySelectorAll('.popup-item')) {
+    btn.onclick = () => { closePopups(); onSelect(btn.dataset.val); };
   }
-  if(!canControl() || !hasCapability('keyboard') || event.isComposing || !keyboardCodes.has(event.code) || event.key==='Unidentified') return;
-  event.preventDefault();
-  if(event.repeat || heldKeys.has(event.code)) return;
-  heldKeys.add(event.code);
-  operate({action:'key',code:event.code,pressed:true,modifiers:modifiers(event)});
-});
-stage.addEventListener('keyup',event=>{
-  if(!heldKeys.delete(event.code)) return;
-  event.preventDefault();operate({action:'key',code:event.code,pressed:false,modifiers:modifiers(event)});
-});
-stage.addEventListener('compositionstart',()=>{release();toast('暂不支持输入法组字，请切换到物理键盘输入。');});
-stage.addEventListener('blur',()=>{if(enabled) release();});
-window.addEventListener('blur',()=>{if(enabled) release();});
-window.addEventListener('pagehide',()=>{cancelMove();cancelScroll();emergencyRelease();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden && enabled) release();});
-$('control').addEventListener('change',async()=>{
-  const requested=$('control').checked; busyControl=true;refreshControls();
-  if(!requested) await release();
-  const result=await operate({action:'control',enabled:requested});
-  if(result!==null) controlFailed=false;
-  enabled=result!==null && requested; busyControl=false;refreshControls();
-  if(enabled) {stage.focus({preventScroll:true});toast('电脑控制已开启；左键触控，右键返回，中键主屏幕。');}
-});
-$('start').onclick=async()=>{if(await operate({action:'start'})) {paused=false;message('投屏请求已排队，等待手机返回画面。');refreshControls();}};
-$('stop').onclick=async()=>{await release();if(await operate({action:'stop'})) {paused=true;message('暂停请求已排队，保留最后一帧。');refreshControls();}};
-$('snapshot').onclick=async()=>{if(await operate({action:'snapshot'})) toast('截图请求已排队，完整画面收到后保存 PNG。');};
-$('rotate').onclick=()=>rotate(90); $('fullscreen').onclick=fullscreen; $('zoom').onchange=layout; $('release').onclick=release;
-$('settings').onclick=()=>{$('settings').setAttribute('aria-expanded',String($('inspector').classList.toggle('open')));};
-document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'退出全屏':'全屏';layout();});
-for(const button of document.querySelectorAll('[data-key]')) button.onclick=()=>buttonPress(button.dataset.key);
-$('size').onchange=()=>{$('customSize').hidden=$('size').value!=='custom';settingsDirty=true;};
-$('maxSize').oninput=$('fps').onchange=()=>{settingsDirty=true;};
-$('apply').onclick=async()=>{
-  const max_size=Number($('size').value==='custom'?$('maxSize').value:$('size').value),max_fps=Number($('fps').value);
-  if(!Number.isInteger(max_size)||max_size<160||max_size>2780) {message('最长边请填写 160–2780 之间的整数。',true);$('maxSize').focus();return;}
-  await release();
-  const result=await operate({action:'configure',max_size,max_fps});
-  if(result) {settingsDirty=false;toast('设置请求已排队，收到新帧后显示新的分辨率。');}
-};
-new ResizeObserver(layout).observe(stage);
-function updateAge() {
-  if(!receivedAt) return;
-  const seconds=Math.max(0,(Date.now()-receivedAt)/1000);
-  $('age').textContent=seconds<1?'刚刚':seconds<60?Math.floor(seconds)+' 秒前':Math.floor(seconds/60)+' 分钟前';
+  popupEl.hidden = false;
+  const r = anchorEl.getBoundingClientRect();
+  const pw = popupEl.offsetWidth, ph = popupEl.offsetHeight;
+  let left = Math.min(innerWidth - pw - 12, Math.max(12, r.right - pw));
+  let top = r.bottom + 6;
+  if (top + ph > innerHeight - 12) top = Math.max(12, r.top - ph - 6);
+  popupEl.style.left = left + 'px';
+  popupEl.style.top = top + 'px';
+  openPopup = popupEl;
 }
-async function drawNextFrame() {
+document.addEventListener('pointerdown', e => {
+  if (openPopup && !openPopup.contains(e.target) && !e.target.closest('#resRow,#zoomRow')) closePopups();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePopups(); });
+
+$('resRow').onclick = () => {
+  if (!online || state.connection !== 'diagnostic') return;
+  showPopup($('resPopup'), $('resRow'), RES_OPTIONS, cfgSize, async val => {
+    const nextSize = Number(val);
+    if (!nextSize || nextSize === cfgSize) return;
+    cfgSize = nextSize;
+    syncResDisplay();
+    await release();
+    if (await operate({ action: 'configure', max_size: cfgSize, max_fps: cfgFps })) {
+      toast(`分辨率已切换至 ${cfgSize}p`);
+    }
+  });
+};
+
+$('zoomRow').onclick = () => {
+  showPopup($('zoomPopup'), $('zoomRow'), ZOOM_OPTIONS, zoomMode, val => {
+    zoomMode = val;
+    const found = ZOOM_OPTIONS.find(z => z.value === val);
+    $('zoomLabel').textContent = found ? found.name : val;
+    layout();
+  });
+};
+
+function syncResDisplay() {
+  const found = RES_OPTIONS.find(r => r.size === cfgSize);
+  $('resLabel').textContent = (width && height) ? `${width} × ${height}` : (found ? found.sub : `${cfgSize} px`);
+}
+
+/* ---- Authentic Miuix SuperSlider (28px HyperOS Filled Capsule) ---- */
+function setFpsSliderVisual(fps) {
+  const clamped = Math.max(15, Math.min(60, Math.round(fps)));
+  const pct = ((clamped - 15) / 45) * 100;
+  $('fpsFill').style.width = Math.max(12, pct) + '%';
+  $('fpsReadout').textContent = clamped + ' fps';
+  $('fpsSlider').setAttribute('aria-valuenow', String(clamped));
+}
+function fpsFromPointer(clientX) {
+  const r = $('fpsSlider').getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+  const raw = 15 + frac * 45;
+  /* Snap gently to 15 / 30 / 45 / 60 milestones */
+  let nearest = FPS_STEPS[0], best = 999;
+  for (const s of FPS_STEPS) {
+    const d = Math.abs(raw - s);
+    if (d < best) { best = d; nearest = s; }
+  }
+  return nearest;
+}
+async function commitFps(nextFps) {
+  if (!online || state.connection !== 'diagnostic') return;
+  cfgFps = nextFps;
+  setFpsSliderVisual(cfgFps);
+  await release();
+  if (await operate({ action: 'configure', max_size: cfgSize, max_fps: cfgFps })) {
+    toast(`帧率上限已设为 ${cfgFps} fps`);
+  }
+}
+$('fpsSlider').addEventListener('pointerdown', e => {
+  if (!online || state.connection !== 'diagnostic') return;
+  draggingFps = true;
+  $('fpsSlider').classList.add('dragging');
+  $('fpsSlider').setPointerCapture(e.pointerId);
+  const f = fpsFromPointer(e.clientX);
+  cfgFps = f;
+  setFpsSliderVisual(f);
+});
+$('fpsSlider').addEventListener('pointermove', e => {
+  if (!draggingFps) return;
+  const f = fpsFromPointer(e.clientX);
+  if (f !== cfgFps) { cfgFps = f; setFpsSliderVisual(f); }
+});
+$('fpsSlider').addEventListener('pointerup', e => {
+  if (!draggingFps) return;
+  draggingFps = false;
+  $('fpsSlider').classList.remove('dragging');
+  if ($('fpsSlider').hasPointerCapture(e.pointerId)) $('fpsSlider').releasePointerCapture(e.pointerId);
+  commitFps(fpsFromPointer(e.clientX));
+});
+$('fpsSlider').addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const idx = Math.min(FPS_STEPS.length - 1, FPS_STEPS.indexOf(cfgFps) + 1);
+    commitFps(FPS_STEPS[Math.max(0, idx)]);
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    const idx = Math.max(0, (FPS_STEPS.indexOf(cfgFps) === -1 ? 3 : FPS_STEPS.indexOf(cfgFps)) - 1);
+    commitFps(FPS_STEPS[idx]);
+  }
+});
+
+/* ---- Controls Refresh & Layout ---- */
+function refreshControls() {
+  const diagnostic = online && state.connection === 'diagnostic';
+  $('control').disabled = !diagnostic || !state.input_available || busyControl;
+  $('control').checked = enabled;
+  $('controlLabel').classList.toggle('enabled', enabled);
+  display.classList.toggle('interactive', canTouch());
+  for (const button of document.querySelectorAll('[data-key]')) {
+    button.disabled = !canControl() || !hasCapability(button.dataset.key === 'back' ? 'keyboard' : 'buttons');
+  }
+  $('release').disabled = !canControl();
+  $('dockUnlock').disabled = !canTouch();
+  $('gestureControlCenter').disabled = !canTouch();
+  $('snapshot').disabled = !diagnostic;
+  $('resRow').disabled = !diagnostic;
+  $('gsc2Toggle').disabled = !diagnostic;
+  $('fpsSlider').classList.toggle('disabled', !diagnostic);
+  $('streamToggle').disabled = !diagnostic;
+  $('streamToggle').textContent = paused ? '恢复画面' : '暂停画面';
+  $('download').classList.toggle('disabled', !frame);
+  $('download').style.opacity = frame ? '' : '0.35';
+  $('download').style.pointerEvents = frame ? '' : 'none';
+  $('transportMode').textContent = state.proto === 1 ? 'GSC1' : 'GSC2';
+}
+
+function layout() {
+  if (!width || !height) return;
+  const sideways = rotation % 180 !== 0, rw = sideways ? height : width, rh = sideways ? width : height;
+  const padX = innerWidth <= 900 ? 20 : 40;
+  const padY = innerWidth <= 900 ? 64 : 74;
+  const scale = zoomMode === 'fit'
+    ? Math.min(Math.max(1, stage.clientWidth - padX) / rw, Math.max(1, stage.clientHeight - padY) / rh)
+    : Number(zoomMode);
+  display.style.width = (rw * scale) + 'px';
+  display.style.height = (rh * scale) + 'px';
+  screen.style.width = (width * scale) + 'px';
+  screen.style.height = (height * scale) + 'px';
+  screen.style.transform = `translate(-50%,-50%) rotate(${rotation}deg)`;
+}
+
+function pointEx(event, clamp = false) {
+  const bounds = display.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return null;
+  let sx = (event.clientX - bounds.left) / bounds.width;
+  let sy = (event.clientY - bounds.top) / bounds.height;
+  if (!clamp && (sx < 0 || sx > 1 || sy < 0 || sy > 1)) return null;
+  sx = Math.max(0, Math.min(1, sx));
+  sy = Math.max(0, Math.min(1, sy));
+  let u = sx, v = sy;
+  if (rotation === 90) { u = sy; v = 1 - sx; }
+  else if (rotation === 180) { u = 1 - sx; v = 1 - sy; }
+  else if (rotation === 270) { u = 1 - sy; v = sx; }
+  return { x: Math.round(u * 65535), y: Math.round(v * 65535), sx, sy };
+}
+
+/* ---- 125 Hz Follow-Finger Pointer + Multi-Touch ---- */
+function flushMove() {
+  clearTimeout(moveTimer); moveTimer = null;
+  if (pendingMove) {
+    const payload = pendingMove; pendingMove = null;
+    lastMoveAt = performance.now();
+    operate(payload, true);
+  }
+}
+function pushMultiTouch() {
+  const pts = [];
+  for (const p of multiPointers.values()) pts.push({ slot: p.slot, x: p.x, y: p.y });
+  operate({ action: 'mt', points: pts }, true);
+}
+function allocMtSlot() {
+  const used = new Set([...multiPointers.values()].map(v => v.slot));
+  for (let s = 0; s < 5; s++) if (!used.has(s)) return s;
+  return -1;
+}
+
+display.addEventListener('pointerdown', event => {
+  stage.focus({ preventScroll: true });
+  if (!canControl()) return;
+  if (event.pointerType === 'mouse') {
+    if (event.button === 2) { event.preventDefault(); buttonPress('back'); return; }
+    if (event.button === 1) { event.preventDefault(); buttonPress('home'); return; }
+    if (event.button !== 0 || !canTouch() || activePointer !== null) return;
+    const at = pointEx(event); if (!at) return;
+    cancelWheel(); cancelPinch();
+    event.preventDefault();
+    activePointer = event.pointerId;
+    lastPoint = { x: at.x, y: at.y };
+    display.setPointerCapture(event.pointerId);
+    showTouchDot(event.pointerId, at.sx, at.sy);
+    lastMoveAt = performance.now();
+    operate({ action: 'touch', phase: 'down', x: at.x, y: at.y }, true);
+    return;
+  }
+  if (!canTouch()) return;
+  const at = pointEx(event); if (!at) return;
+  const slot = allocMtSlot(); if (slot < 0) return;
+  cancelWheel(); cancelPinch();
+  event.preventDefault();
+  display.setPointerCapture(event.pointerId);
+  multiPointers.set(event.pointerId, { slot, x: at.x, y: at.y });
+  showTouchDot(event.pointerId, at.sx, at.sy);
+  pushMultiTouch();
+});
+
+display.addEventListener('pointermove', event => {
+  if (!canTouch()) return;
+  if (event.pointerId === activePointer) {
+    event.preventDefault();
+    const evs = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : null;
+    const latest = (evs && evs.length) ? evs[evs.length - 1] : event;
+    const at = pointEx(latest, true);
+    lastPoint = { x: at.x, y: at.y };
+    showTouchDot(event.pointerId, at.sx, at.sy);
+    pendingMove = { action: 'touch', phase: 'move', x: at.x, y: at.y };
+    const elapsed = performance.now() - lastMoveAt;
+    if (elapsed >= 8) flushMove();
+    else if (!moveTimer) moveTimer = setTimeout(flushMove, Math.max(1, 8 - elapsed));
+    return;
+  }
+  const mp = multiPointers.get(event.pointerId);
+  if (mp) {
+    event.preventDefault();
+    const at = pointEx(event, true);
+    mp.x = at.x; mp.y = at.y;
+    showTouchDot(event.pointerId, at.sx, at.sy);
+    const now = performance.now();
+    if (now - lastMoveAt >= 8) { lastMoveAt = now; pushMultiTouch(); }
+  }
+});
+
+function endPointer(event, cancel = false) {
+  if (event.pointerId === activePointer) {
+    event.preventDefault();
+    flushMove();
+    const at = pointEx(event, true);
+    const pt = at ? { x: at.x, y: at.y } : lastPoint;
+    activePointer = null;
+    if (display.hasPointerCapture(event.pointerId)) display.releasePointerCapture(event.pointerId);
+    hideTouchDot(event.pointerId);
+    operate({ action: 'touch', phase: cancel ? 'cancel' : 'up', x: pt.x, y: pt.y }, true);
+    return;
+  }
+  if (multiPointers.has(event.pointerId)) {
+    event.preventDefault();
+    multiPointers.delete(event.pointerId);
+    if (display.hasPointerCapture(event.pointerId)) display.releasePointerCapture(event.pointerId);
+    hideTouchDot(event.pointerId);
+    pushMultiTouch();
+  }
+}
+display.addEventListener('pointerup', e => endPointer(e));
+display.addEventListener('pointercancel', e => endPointer(e, true));
+display.addEventListener('lostpointercapture', () => { if (activePointer !== null || multiPointers.size > 0) release(); });
+display.addEventListener('contextmenu', e => { if (canControl()) e.preventDefault(); });
+display.addEventListener('auxclick', e => { if (canControl()) e.preventDefault(); });
+
+/* ---- Smooth Inertial Wheel + Ctrl+Wheel Pinch ---- */
+display.addEventListener('wheel', event => {
+  if (!canTouch() || activePointer !== null || multiPointers.size > 0) return;
+  const at = pointEx(event); if (!at) return;
+  event.preventDefault();
+  if (event.ctrlKey) {
+    cancelWheel(); cancelPinch();
+    const zoomIn = event.deltaY < 0;
+    const cx = at.x, cy = at.y;
+    const r0 = zoomIn ? 4200 : 12500, r1 = zoomIn ? 12500 : 4200;
+    let step = 0, total = 8;
+    pinchActive = true;
+    const tickPinch = () => {
+      const r = Math.round(r0 + (r1 - r0) * (step / total));
+      const x1 = Math.max(0, Math.min(65535, cx - r));
+      const x2 = Math.max(0, Math.min(65535, cx + r));
+      showTouchDot('pinch0', x1 / 65535, cy / 65535);
+      showTouchDot('pinch1', x2 / 65535, cy / 65535);
+      operate({ action: 'mt', points: [{ slot: 0, x: x1, y: cy }, { slot: 1, x: x2, y: cy }] }, true);
+      if (++step > total) cancelPinch();
+    };
+    tickPinch();
+    pinchTimer = setInterval(tickPinch, 10);
+    return;
+  }
+  const unit = event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? stage.clientHeight * 0.5 : 1;
+  let dx = Math.max(-800, Math.min(800, event.deltaX * unit));
+  let dy = Math.max(-800, Math.min(800, event.deltaY * unit));
+  if (rotation === 90) [dx, dy] = [dy, -dx];
+  else if (rotation === 180) [dx, dy] = [-dx, -dy];
+  else if (rotation === 270) [dx, dy] = [-dy, dx];
+  if (!$('smoothWheel').checked) {
+    operate({ action: 'scroll', x: at.x, y: at.y, delta_x: Math.round(dx), delta_y: Math.round(dy) }, true);
+    return;
+  }
+  const scale = 28;
+  wheelState.vx = Math.max(-24000, Math.min(24000, wheelState.vx - dx * scale));
+  wheelState.vy = Math.max(-24000, Math.min(24000, wheelState.vy - dy * scale));
+  if (!wheelState.active) {
+    wheelState.active = true; wheelState.x = at.x; wheelState.y = at.y;
+    showTouchDot('wheel', at.sx, at.sy);
+    operate({ action: 'touch', phase: 'down', x: wheelState.x, y: wheelState.y }, true);
+    wheelState.timer = setInterval(() => {
+      if (!wheelState.active) return;
+      const sx = Math.round(wheelState.vx * 0.28), sy = Math.round(wheelState.vy * 0.28);
+      wheelState.vx -= sx; wheelState.vy -= sy;
+      if (Math.abs(sx) < 8 && Math.abs(sy) < 8) return;
+      wheelState.x = Math.max(0, Math.min(65535, wheelState.x + sx));
+      wheelState.y = Math.max(0, Math.min(65535, wheelState.y + sy));
+      showTouchDot('wheel', wheelState.x / 65535, wheelState.y / 65535);
+      operate({ action: 'touch', phase: 'move', x: wheelState.x, y: wheelState.y }, true);
+    }, 10);
+  }
+  clearTimeout(wheelState.releaseTimer);
+  wheelState.releaseTimer = setTimeout(cancelWheel, 95);
+}, { passive: false });
+
+async function performSwipe(u0, v0, u1, v1, steps = 12, intervalMs = 10) {
+  if (!canTouch()) return;
+  cancelWheel(); cancelPinch();
+  const x0 = Math.round(u0 * 65535), y0 = Math.round(v0 * 65535);
+  const x1 = Math.round(u1 * 65535), y1 = Math.round(v1 * 65535);
+  showTouchDot('gesture', u0, v0);
+  await operate({ action: 'touch', phase: 'down', x: x0, y: y0 }, true);
+  for (let i = 1; i <= steps; i++) {
+    await new Promise(r => setTimeout(r, intervalMs));
+    const ease = 1 - Math.pow(1 - i / steps, 2);
+    const cx = Math.round(x0 + (x1 - x0) * ease);
+    const cy = Math.round(y0 + (y1 - y0) * ease);
+    showTouchDot('gesture', cx / 65535, cy / 65535);
+    await operate({ action: 'touch', phase: 'move', x: cx, y: cy }, true);
+  }
+  await new Promise(r => setTimeout(r, 12));
+  await operate({ action: 'touch', phase: 'up', x: x1, y: y1 }, true);
+  hideTouchDot('gesture');
+}
+$('dockUnlock').onclick = () => performSwipe(0.50, 0.985, 0.50, 0.42, 12, 10);
+$('gestureControlCenter').onclick = () => performSwipe(0.92, 0.015, 0.92, 0.45, 10, 10);
+
+/* ---- Keyboard & Shortcuts ---- */
+function rotate(delta) { release(); rotation = (rotation + delta + 360) % 360; layout(); toast(`画面已旋转 ${rotation}°`); }
+async function fullscreen() {
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await $('app').requestFullscreen(); }
+  catch (error) { toast('无法切换全屏'); }
+}
+async function buttonPress(key) {
+  if (!canControl() || !hasCapability(key === 'back' ? 'keyboard' : 'buttons')) return;
+  if (!await operate({ action: 'key', key, pressed: true }, true)) return;
+  setTimeout(() => operate({ action: 'key', key, pressed: false }, true), 55);
+}
+
+stage.addEventListener('keydown', event => {
+  if (event.altKey && !event.ctrlKey && !event.metaKey) {
+    const shortcuts = {
+      KeyF: fullscreen, ArrowLeft: () => rotate(-90), ArrowRight: () => rotate(90),
+      KeyH: () => buttonPress('home'), KeyB: () => buttonPress('back'), KeyP: () => buttonPress('power'),
+      ArrowUp: () => buttonPress('volumeup'), ArrowDown: () => buttonPress('volumedown'),
+    };
+    if (shortcuts[event.code]) { event.preventDefault(); if (!event.repeat) { release(); shortcuts[event.code](); } return; }
+  }
+  if (!canControl() || !hasCapability('keyboard') || event.isComposing || !keyboardCodes.has(event.code) || event.key === 'Unidentified') return;
+  event.preventDefault();
+  if (event.repeat || heldKeys.has(event.code)) return;
+  heldKeys.add(event.code);
+  operate({ action: 'key', code: event.code, pressed: true, modifiers: modifiers(event) }, true);
+});
+stage.addEventListener('keyup', event => {
+  if (!heldKeys.delete(event.code)) return;
+  event.preventDefault();
+  operate({ action: 'key', code: event.code, pressed: false, modifiers: modifiers(event) }, true);
+});
+stage.addEventListener('compositionstart', () => { release(); toast('请切换英文键盘输入'); });
+stage.addEventListener('blur', () => { if (enabled) release(); });
+window.addEventListener('blur', () => { if (enabled) release(); });
+window.addEventListener('pagehide', () => { cancelMove(); cancelWheel(); cancelPinch(); emergencyRelease(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && enabled) release(); });
+
+/* ---- Topbar & Inspector Actions ---- */
+$('control').addEventListener('change', async () => {
+  const requested = $('control').checked; busyControl = true; refreshControls();
+  if (!requested) await release();
+  const result = await operate({ action: 'control', enabled: requested });
+  if (result !== null) controlFailed = false;
+  enabled = result !== null && requested; busyControl = false; refreshControls();
+  if (enabled) { stage.focus({ preventScroll: true }); toast('反控已开启'); }
+});
+$('streamToggle').onclick = async () => {
+  if (paused) {
+    if (await operate({ action: 'start' })) { paused = false; refreshControls(); toast('已恢复画面'); }
+  } else {
+    await release();
+    if (await operate({ action: 'stop' })) { paused = true; refreshControls(); toast('画面已暂停'); }
+  }
+};
+$('snapshot').onclick = async () => {
+  if (await operate({ action: 'snapshot' })) toast('已保存高清截屏');
+};
+$('rotate').onclick = () => rotate(90);
+$('fullscreen').onclick = fullscreen;
+$('release').onclick = async () => { await release(); toast('已释放触控'); };
+$('gsc2Toggle').onchange = async () => {
+  const ver = $('gsc2Toggle').checked ? 2 : 1;
+  await release();
+  if (await operate({ action: 'proto', proto: ver })) {
+    toast(ver === 2 ? '已开启增量压缩' : '已切换兼容模式');
+  }
+};
+$('settings').onclick = () => {
+  closePopups();
+  if (innerWidth <= 900) {
+    const open = $('inspector').classList.toggle('open');
+    $('settings').classList.toggle('active', open);
+    $('settings').setAttribute('aria-expanded', String(open));
+  } else {
+    const collapsed = $('workspace').classList.toggle('collapsed');
+    $('settings').classList.toggle('active', !collapsed);
+    $('settings').setAttribute('aria-expanded', String(!collapsed));
+    setTimeout(layout, 20);
+  }
+};
+document.addEventListener('fullscreenchange', layout);
+for (const button of document.querySelectorAll('[data-key]')) button.onclick = () => buttonPress(button.dataset.key);
+new ResizeObserver(layout).observe(stage);
+
+/* ---- WebSocket Live Stream Receiver + HTTP Fallback ---- */
+function connectWebSocket() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  try {
+    ws = new WebSocket(`${proto}//${location.host}/ws?token=${encodeURIComponent(TOKEN)}`);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { wsConnected = true; refreshControls(); };
+    ws.onmessage = ev => {
+      if (typeof ev.data === 'string') {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg._id && wsPending.has(msg._id)) {
+            const p = wsPending.get(msg._id);
+            clearTimeout(p.timer); wsPending.delete(msg._id);
+            if (msg.type === 'error') p.reject(new Error(msg.error || '操作被拒绝'));
+            else p.resolve(msg.result);
+          } else if (msg.type === 'error' && msg.error) {
+            toast(msg.error);
+          }
+        } catch (_) {}
+        return;
+      }
+      const res = Renderer.applyVfm2(ev.data);
+      if (res) {
+        if (res.nw !== width || res.nh !== height) {
+          width = res.nw; height = res.nh;
+          display.hidden = false; $('empty').hidden = true;
+          syncResDisplay(); layout();
+        } else if (display.hidden) {
+          display.hidden = false; $('empty').hidden = true; layout();
+        }
+        frame = res.seq; painted++;
+        if (res.capUs > 0) $('capLatency').textContent = (res.capUs / 1000).toFixed(1) + ' ms';
+        refreshControls();
+      }
+    };
+    ws.onclose = ws.onerror = () => {
+      wsConnected = false;
+      for (const p of wsPending.values()) { clearTimeout(p.timer); p.reject(new Error('连接已断开')); }
+      wsPending.clear();
+      refreshControls();
+      clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = setTimeout(connectWebSocket, 800);
+    };
+  } catch (_) { wsConnected = false; }
+}
+
+async function drawNextFrameFallback() {
   const started = performance.now();
   try {
-    if (online && !document.hidden) {
-      const response = await fetch('/frame.png?after='+frame,{signal:AbortSignal.timeout(4000)});
+    if (!wsConnected && online && !document.hidden) {
+      const response = await fetch('/frame.png?after=' + frame, { signal: AbortSignal.timeout(4000) });
       if (response.status === 200) {
         const next = Number(response.headers.get('X-Screen-Frames'));
         const bitmap = await createImageBitmap(await response.blob());
         try {
-          if (width !== bitmap.width || height !== bitmap.height) {
-            width=screen.width=bitmap.width; height=screen.height=bitmap.height;
-            display.hidden=false; $('empty').hidden=true; layout();
+          const resized = Renderer.drawBitmap(bitmap);
+          if (resized || display.hidden) {
+            width = bitmap.width; height = bitmap.height;
+            display.hidden = false; $('empty').hidden = true; syncResDisplay(); layout();
           }
-          canvas.drawImage(bitmap,0,0);
-          frame=next; painted++;
-          refreshControls();
+          frame = next; painted++; refreshControls();
         } finally { bitmap.close(); }
       }
     }
-  } catch (_) {
-    // The status poll reports service interruptions and manages control release.
-  }
-  setTimeout(drawNextFrame,Math.max(0,(online?1000/30:300)-(performance.now()-started)));
+  } catch (_) {}
+  setTimeout(drawNextFrameFallback, Math.max(8, (wsConnected ? 250 : (online ? 1000 / 60 : 300)) - (performance.now() - started)));
 }
-async function update() {
+
+async function updateStatus() {
   try {
-    const response=await fetch('/status',{cache:'no-store',signal:AbortSignal.timeout(4000)});
-    if(!response.ok) throw new Error('读取投屏状态失败');
-    const next=await response.json();
-    const hadControl=canControl(); state=next; online=next.connection!=='disconnected';
-    if(next.connection!=='diagnostic'||!next.input_available) enabled=false;
-    else if(typeof next.settings?.control==='boolean'&&!busyControl) enabled=next.settings.control&&!controlFailed;
-    if(hadControl && !canControl()) release();
-    if(next.frames) {
-      receivedAt=Date.parse(next.received_utc)||0;
-      $('dimensions').textContent=next.width+' × '+next.height;
-      $('frameCount').textContent=(next.wire_frames ?? next.frames)+' 帧';
-      paused=next.stream_stopped ?? next.state?.includes('stopped')===true;
+    const response = await fetch('/status', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    if (!response.ok) throw new Error();
+    const next = await response.json();
+    const hadControl = canControl();
+    state = next; online = next.connection !== 'disconnected';
+    if (next.connection !== 'diagnostic' || !next.input_available) enabled = false;
+    else if (typeof next.settings?.control === 'boolean' && !busyControl) enabled = next.settings.control && !controlFailed;
+    if (hadControl && !canControl()) release();
+
+    const now = performance.now();
+    if (now - sampleAt >= 1200) {
+      latestFps = (painted - samplePainted) * 1000 / (now - sampleAt);
+      sampleAt = now; samplePainted = painted;
     }
-    const now=performance.now();
-    if(now-sampleAt>=2000) {$('actualFps').textContent=((painted-samplePainted)*1000/(now-sampleAt)).toFixed(1)+' FPS';sampleAt=now;samplePainted=painted;}
-    if(next.stream_stopped ?? next.state?.includes('stopped')) paused=true;
-    if(!settingsDirty && next.settings) {
-      const max=String(next.settings.max_size);
-      const preset=[...$('size').options].some(option=>option.value===max);
-      $('size').value=preset?max:'custom';$('customSize').hidden=preset;$('maxSize').value=max;
-      const fpsValue=String(next.settings.max_fps);
-      if(![...$('fps').options].some(option=>option.value===fpsValue)) {
-        const option=document.createElement('option');option.value=fpsValue;option.textContent=fpsValue+' FPS';$('fps').append(option);
+
+    if (next.frames) {
+      paused = next.stream_stopped ?? next.state?.includes('stopped') === true;
+      $('actualFps').textContent = paused ? '0 fps' : `${Math.round(latestFps)} fps`;
+      if (typeof next.cap_us === 'number') {
+        $('capLatency').textContent = next.cap_us === 0 && next.proto === 2 ? '静止跳过' : (next.cap_us / 1000).toFixed(1) + ' ms';
       }
-      $('fps').value=fpsValue;
+      if (typeof next.wire_bps === 'number') {
+        const mbps = next.wire_bps / (1024 * 1024);
+        $('bandwidth').textContent = mbps < 0.01 ? `${Math.round(next.wire_bps / 1024)} KB/s` : `${mbps.toFixed(2)} MB/s`;
+      }
     }
-    $('dot').className='dot '+(online?'online':'error');
-    $('connection').textContent=!online?'连接已断开':next.connection==='shell'?'Shell 会话':'USB 已连接';
-    if(next.connection==='shell') message('Shell 使用中，投屏与电脑控制暂时停用。');
-    else if(!online) message('设备已断开；当前显示的是最后收到的画面。',true);
-    else if(paused) message('投屏已暂停，保留最后一帧。');
-    else if(frame) message('真实 framebuffer · '+(next.received_utc?new Date(next.received_utc).toLocaleTimeString():'等待更新'));
-    else message(next.state||'已连接，等待手机返回真实屏幕帧。');
-    refreshControls();updateAge();
-  } catch(error) {
-    if(online||enabled) {enabled=false;cancelMove();cancelScroll();activePointer=null;heldKeys.clear();emergencyRelease();}
-    online=false;$('dot').className='dot error';$('connection').textContent='服务已断开';
-    message('本地投屏服务不可用；请检查电脑终端是否仍在运行。',true);refreshControls();updateAge();
+
+    if (next.settings && !draggingFps) {
+      if (next.settings.max_size) { cfgSize = next.settings.max_size; syncResDisplay(); }
+      if (next.settings.max_fps) { cfgFps = next.settings.max_fps; setFpsSliderVisual(cfgFps); }
+      if (typeof next.settings.proto === 'number') $('gsc2Toggle').checked = next.settings.proto >= 2;
+    }
+
+    const stEl = $('statusText');
+    stEl.classList.toggle('error', !online);
+    if (!online) { stEl.textContent = '已断开'; stEl.hidden = false; }
+    else if (next.connection === 'shell') { stEl.textContent = 'Shell 占用中'; stEl.hidden = false; }
+    else if (paused) { stEl.textContent = '已暂停'; stEl.hidden = false; }
+    else if (!frame) { stEl.textContent = '连接中'; stEl.hidden = false; }
+    else { stEl.textContent = ''; stEl.hidden = true; }
+    refreshControls();
+  } catch (_) {
+    if (online || enabled) { enabled = false; cancelMove(); cancelWheel(); cancelPinch(); activePointer = null; multiPointers.clear(); heldKeys.clear(); emergencyRelease(); }
+    online = false;
+    const stEl = $('statusText');
+    stEl.textContent = '服务未连接';
+    stEl.classList.add('error');
+    stEl.hidden = false;
+    refreshControls();
   }
-  setTimeout(update,300);
+  setTimeout(updateStatus, 350);
 }
-setInterval(()=>{
-  if(enabled && online && document.hasFocus() && !document.hidden) operate({action:'heartbeat'});
-},1000);
-update();
-drawNextFrame();
+
+setInterval(() => {
+  if (enabled && online && document.hasFocus() && !document.hidden) operate({ action: 'heartbeat' }, true);
+}, 1000);
+
+setFpsSliderVisual(cfgFps);
+syncResDisplay();
+connectWebSocket();
+updateStatus();
+drawNextFrameFallback();
 </script>
 </body>
 </html>

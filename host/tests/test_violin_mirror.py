@@ -194,6 +194,142 @@ class MirrorTests(unittest.TestCase):
                 publisher.close()
             self.assertEqual(store.info['wire_frames'], 1)
 
+    def test_gsc2_wire_rle565_and_multitouch_control(self):
+        ds = mirror.debug_screen
+        # Build a 130x70 GSC2 keyframe (RLE solid blue) + 1-tile delta (raw/rle green) + 0-tile static + stop
+        def mk_pkt(fid, ptype, flags, x, y, w, h, pay=b''):
+            pcrc = binascii.crc32(pay) if pay else 0
+            hdr = ds.HEADER2.pack(ds.MAGIC2, fid, ptype, flags, x, y, w, h, len(pay), pcrc, 0)
+            hcrc = binascii.crc32(hdr[8:28])
+            return hdr[:28] + struct.pack('<I', hcrc) + pay
+
+        # RLE565 for 64x32=2048 pixels of 0x001F (16 runs of 128 pixels)
+        rle_blue_full = (b'\x7f\x1f\x00') * 16
+        self.assertEqual(ds.decode_rle565(rle_blue_full, 2048), b'\x1f\x00' * 2048)
+
+        stream = bytearray()
+        stream.extend(mk_pkt(1, ds.GSC2_PKT_FRAME_BEGIN, ds.GSC2_FLAG_KEYFRAME, 64, 32, 1, 0))
+        stream.extend(mk_pkt(1, ds.GSC2_PKT_TILE_RLE565, ds.GSC2_FLAG_KEYFRAME, 0, 0, 64, 32, rle_blue_full))
+        stream.extend(mk_pkt(1, ds.GSC2_PKT_PAD, 0, 0, 0, 0, 0))
+        stream.extend(mk_pkt(1, ds.GSC2_PKT_FRAME_END, ds.GSC2_FLAG_KEYFRAME, 64, 32, 1, 350))
+        # Frame 2: 0-tile static frame
+        stream.extend(mk_pkt(2, ds.GSC2_PKT_FRAME_BEGIN, 0, 64, 32, 0, 0))
+        stream.extend(mk_pkt(2, ds.GSC2_PKT_FRAME_END, 0, 64, 32, 0, 0))
+        stream.extend(mk_pkt(3, ds.GSC2_PKT_STREAM_STOP, 0, 0, 0, 0, 0))
+
+        wire = ds.ScreenWire()
+        logs, frames = wire.feed(bytes(stream))
+        self.assertEqual(wire.errors, 0)
+        self.assertEqual(wire.stops, 1)
+        self.assertEqual(logs, b'')
+        self.assertEqual(len(frames), 2)
+        self.assertEqual(frames[0].proto, 2)
+        self.assertEqual(frames[0].dirty_tiles, 1)
+        self.assertEqual(frames[0].cap_us, 350)
+        self.assertEqual(frames[0][4], b'\x1f\x00' * 2048)
+        self.assertEqual(frames[1].dirty_tiles, 0)
+        self.assertEqual(frames[1][4], frames[0][4])
+        self.assertFalse(wire.needs_keyframe)
+
+        # Atomic commit + auto-keyframe recovery: drop 1 of 2 dirty tiles on frame 4 ->
+        # canvas MUST NOT tear half-way, zero frames emitted, needs_keyframe becomes True!
+        rle_red_full = (b'\x7f\x00\xf8') * 16
+        broken = bytearray()
+        broken.extend(mk_pkt(4, ds.GSC2_PKT_FRAME_BEGIN, 0, 128, 32, 2, 0))
+        broken.extend(mk_pkt(4, ds.GSC2_PKT_TILE_RLE565, 0, 0, 0, 64, 32, rle_red_full))
+        # Tile (64,0) dropped in transit before FRAME_END!
+        broken.extend(mk_pkt(4, ds.GSC2_PKT_FRAME_END, 0, 128, 32, 2, 200))
+        wire2 = ds.ScreenWire()
+        # First establish clean 128x32 blue keyframe
+        kf = bytearray()
+        kf.extend(mk_pkt(1, ds.GSC2_PKT_FRAME_BEGIN, ds.GSC2_FLAG_KEYFRAME, 128, 32, 2, 0))
+        kf.extend(mk_pkt(1, ds.GSC2_PKT_TILE_RLE565, ds.GSC2_FLAG_KEYFRAME, 0, 0, 64, 32, rle_blue_full))
+        kf.extend(mk_pkt(1, ds.GSC2_PKT_TILE_RLE565, ds.GSC2_FLAG_KEYFRAME, 64, 0, 64, 32, rle_blue_full))
+        kf.extend(mk_pkt(1, ds.GSC2_PKT_FRAME_END, ds.GSC2_FLAG_KEYFRAME, 128, 32, 2, 100))
+        _, kf_frames = wire2.feed(bytes(kf))
+        self.assertEqual(len(kf_frames), 1)
+        clean_canvas = bytes(wire2._g2_canvas)
+        _, bad_frames = wire2.feed(bytes(broken))
+        self.assertEqual(bad_frames, [])
+        self.assertTrue(wire2.needs_keyframe)
+        self.assertEqual(bytes(wire2._g2_canvas), clean_canvas)  # Zero half-frame tearing!
+        # Feeding a recovery keyframe clears needs_keyframe cleanly
+        _, rec_frames = wire2.feed(bytes(kf))
+        self.assertEqual(len(rec_frames), 1)
+        self.assertFalse(wire2.needs_keyframe)
+
+        # Multi-touch input.mt + 60 FPS configure + screen.proto 2 + request_keyframe
+        store = ds.ScreenStore('.')
+        ctl = mirror.MirrorControl(store)
+        ctl.observe('GIULIA INPUT: available=1 touch=1 keyboard=0 buttons=1')
+        ctl.observe('GIULIA SCREEN: proto=2 max_width=1920 max_fps=60 codecs=raw,rle565,tile')
+        self.assertEqual(ctl.proto, 2)
+        ctl.request_keyframe()
+        ctl.request_keyframe()  # deduplicated
+        self.assertEqual(ctl.poll(), 'screen.keyframe')
+        self.assertIsNone(ctl.poll())
+        ctl.handle({'action': 'configure', 'max_size': 1600, 'max_fps': 60})
+        self.assertEqual(ctl.poll(), 'screen.configure 1600 60')
+        ctl.handle({'action': 'control', 'enabled': True})
+        ctl.handle({'action': 'mt', 'points': [{'slot': 0, 'x': 1000, 'y': 2000}, {'slot': 1, 'x': 5000, 'y': 6000}]})
+        # Consecutive non-empty mt coalesces in queue
+        ctl.handle({'action': 'mt', 'points': [{'slot': 0, 'x': 1500, 'y': 2500}, {'slot': 1, 'x': 5500, 'y': 6500}]})
+        self.assertEqual(ctl.poll(), 'input.mt 2 0 1500 2500 1 5500 6500')
+        ctl.handle({'action': 'mt', 'points': []})
+        self.assertEqual(ctl.poll(), 'input.mt 0')
+
+    def test_websocket_frame_push_and_control_roundtrip(self):
+        import base64
+        import socket
+        ds = mirror.debug_screen
+        with tempfile.TemporaryDirectory() as directory:
+            store = mirror.FastScreenStore(directory, archive_interval=60)
+            ctl = mirror.MirrorControl(store)
+            ctl.observe('GIULIA INPUT: available=1 touch=1 keyboard=0 buttons=1')
+            viewer = mirror.start_viewer(store, ctl)
+            try:
+                store.receive((1, 0, 2, 2, b'\x00\xf8' * 4))
+                sock = socket.create_connection(('127.0.0.1', 8765), timeout=3)
+                try:
+                    key = base64.b64encode(b'0123456789abcdef').decode('ascii')
+                    req = (
+                        f'GET /ws?token={viewer.token} HTTP/1.1\r\n'
+                        'Host: 127.0.0.1:8765\r\n'
+                        'Origin: http://127.0.0.1:8765\r\n'
+                        'Upgrade: websocket\r\n'
+                        'Connection: Upgrade\r\n'
+                        f'Sec-WebSocket-Key: {key}\r\n'
+                        'Sec-WebSocket-Version: 13\r\n\r\n'
+                    ).encode('ascii')
+                    sock.sendall(req)
+                    hdr = b''
+                    while b'\r\n\r\n' not in hdr:
+                        hdr += sock.recv(4096)
+                    self.assertIn(b'101 Switching Protocols', hdr)
+
+                    # Receive immediate VFM2 binary initial keyframe
+                    op, bin_msg = ds._ws_read_frame(sock)
+                    self.assertEqual(op, 0x2)
+                    self.assertEqual(bin_msg[:4], ds.WS_FRAME_MAGIC)
+                    _, seq, fid, w, h, proto, _, tcnt, _, _ = ds.WS_FRAME_HDR.unpack_from(bin_msg, 0)
+                    self.assertEqual((seq, fid, w, h, proto, tcnt), (1, 1, 2, 2, 1, 1))
+
+                    # Send masked JSON control frame over WebSocket and verify ack
+                    payload = json.dumps({'action': 'control', 'enabled': True, '_id': 7}).encode('utf-8')
+                    mask = b'\x12\x34\x56\x78'
+                    masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+                    sock.sendall(struct.pack('!BB', 0x81, 0x80 | len(payload)) + mask + masked)
+                    op2, txt_msg = ds._ws_read_frame(sock)
+                    self.assertEqual(op2, 0x1)
+                    ack = json.loads(txt_msg.decode('utf-8'))
+                    self.assertTrue(ack['ok'])
+                    self.assertEqual(ack['_id'], 7)
+                    self.assertTrue(ctl.enabled)
+                finally:
+                    sock.close()
+            finally:
+                viewer.close()
+
     @unittest.skipUnless(os.environ.get('VIOLIN_MIRROR_EVIDENCE'), 'set VIOLIN_MIRROR_EVIDENCE to enable Chrome integration')
     def test_unattended_suite_restores_home_or_reports_touch_failure_and_stops_stream(self):
         import run_usb_mirror_suite as suite

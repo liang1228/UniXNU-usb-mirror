@@ -6,7 +6,9 @@ pyserial or fallback Win32 CreateFileW, streams live XNU kprintf logs directly t
 a timestamped log file on disk, and accepts interactive commands:
   ping | status | replay | help | reboot | reboot.fastboot | reboot.android
 
-Zero external dependencies required (uses Win32 kernel32/setupapi via ctypes when pyserial is absent).
+Zero external dependencies required (uses Win32 kernel32 via ctypes; supports optional
+FILE_FLAG_OVERLAPPED full-duplex concurrent ReadFile + WriteFile for sub-millisecond
+reverse-control input dispatch).
 """
 from __future__ import annotations
 
@@ -28,7 +30,7 @@ VID_PID_PAT = re.compile(r"VID_1209&PID_564C", re.IGNORECASE)
 
 
 def find_violin_com_port() -> str | None:
-    """Locate COM port for VID_1209&PID_564C via PowerShell CimInstance (zero pip deps)."""
+    """Locate COM port for VID_1209&PID_564C via pyserial or PowerShell CimInstance (zero pip deps)."""
     try:
         import serial.tools.list_ports  # type: ignore
         for p in serial.tools.list_ports.comports():
@@ -58,11 +60,22 @@ def find_violin_com_port() -> str | None:
 
 
 class Win32Serial:
-    """Minimal Win32 COM port wrapper using kernel32.dll (raises DTR=1 on open)."""
+    """Minimal Win32 COM port wrapper using kernel32.dll (raises DTR=1 on open).
+
+    When overlapped=True, opens the COM handle with FILE_FLAG_OVERLAPPED and maintains
+    independent manual-reset events for ReadFile and WriteFile so a dedicated TX thread
+    can dispatch reverse-control commands in <0.3 ms while the RX thread continuously
+    drains usbser.sys Bulk IN traffic without blocking.
+    """
     GENERIC_READ = 0x80000000
     GENERIC_WRITE = 0x40000000
     OPEN_EXISTING = 3
+    FILE_FLAG_OVERLAPPED = 0x40000000
     INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+    ERROR_IO_PENDING = 997
+    ERROR_OPERATION_ABORTED = 995
+    WAIT_OBJECT_0 = 0
+    WAIT_TIMEOUT = 258
     SETDTR = 5
     CLRDTR = 6
     SETRTS = 3
@@ -98,20 +111,66 @@ class Win32Serial:
             ("wReserved1", wintypes.WORD),
         ]
 
-    def __init__(self, port: str, baud: int = 115200, read_timeout_ms: int = 50, rx_buf_bytes: int = 262144):
+    class OVERLAPPED(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_size_t),
+            ("InternalHigh", ctypes.c_size_t),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    def __init__(
+        self,
+        port: str,
+        baud: int = 115200,
+        read_timeout_ms: int = 50,
+        rx_buf_bytes: int = 262144,
+        overlapped: bool = False,
+    ):
         self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self.k32.CreateFileW.restype = wintypes.HANDLE
         self.k32.CreateFileW.argtypes = [
             wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
             wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
         ]
+        self.overlapped = bool(overlapped)
+        self.read_timeout_ms = max(1, int(read_timeout_ms))
+        self._rx_evt = None
+        self._tx_evt = None
+        self._closed = False
+        self._close_lock = threading.Lock()
+        self._tx_lock = threading.Lock()
+
+        if self.overlapped:
+            self.k32.CreateEventW.restype = wintypes.HANDLE
+            self.k32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+            self.k32.WaitForSingleObject.restype = wintypes.DWORD
+            self.k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+            self.k32.GetOverlappedResult.restype = wintypes.BOOL
+            self.k32.GetOverlappedResult.argtypes = [
+                wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL,
+            ]
+            self.k32.ResetEvent.restype = wintypes.BOOL
+            self.k32.ResetEvent.argtypes = [wintypes.HANDLE]
+            self.k32.CancelIoEx.restype = wintypes.BOOL
+            self.k32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+
         dev_path = f"\\\\.\\{port}"
+        flags = self.FILE_FLAG_OVERLAPPED if self.overlapped else 0
         h = self.k32.CreateFileW(
-            dev_path, self.GENERIC_READ | self.GENERIC_WRITE, 0, None, self.OPEN_EXISTING, 0, None
+            dev_path, self.GENERIC_READ | self.GENERIC_WRITE, 0, None, self.OPEN_EXISTING, flags, None
         )
         if h == self.INVALID_HANDLE_VALUE:
             raise OSError(f"Failed to open {port}: winerr={ctypes.get_last_error()}")
         self.h = h
+        if self.overlapped:
+            self._rx_evt = self.k32.CreateEventW(None, True, False, None)
+            self._tx_evt = self.k32.CreateEventW(None, True, False, None)
+            if not self._rx_evt or not self._tx_evt:
+                self.close()
+                raise OSError(f"CreateEventW failed: winerr={ctypes.get_last_error()}")
+
         self.k32.SetupComm(self.h, rx_buf_bytes, 65536)
 
         dcb = self.DCB()
@@ -126,7 +185,7 @@ class Win32Serial:
 
         # MAXDWORD interval + MAXDWORD multiplier + constant ms:
         # return immediately if any bytes are buffered, else wait up to read_timeout_ms for first byte.
-        to = self.COMMTIMEOUTS(0xFFFFFFFF, 0xFFFFFFFF, max(1, int(read_timeout_ms)), 0, 500)
+        to = self.COMMTIMEOUTS(0xFFFFFFFF, 0xFFFFFFFF, self.read_timeout_ms, 0, 500)
         self.k32.SetCommTimeouts(self.h, ctypes.byref(to))
         self.k32.EscapeCommFunction(self.h, self.SETDTR)
         self.k32.EscapeCommFunction(self.h, self.SETRTS)
@@ -134,26 +193,93 @@ class Win32Serial:
         self._read_buf = ctypes.create_string_buffer(self._read_buf_size)
 
     def read(self, n: int = 4096) -> bytes:
+        h = self.h
+        if not h or self._closed:
+            raise OSError("Serial port is closed")
         if n > self._read_buf_size:
             self._read_buf = ctypes.create_string_buffer(n)
             self._read_buf_size = n
         got = wintypes.DWORD(0)
-        ok = self.k32.ReadFile(self.h, self._read_buf, n, ctypes.byref(got), None)
-        if not ok:
-            raise OSError(f"ReadFile failed: winerr={ctypes.get_last_error()}")
-        return self._read_buf.raw[: got.value]
+        if not self.overlapped:
+            ok = self.k32.ReadFile(h, self._read_buf, n, ctypes.byref(got), None)
+            if not ok:
+                raise OSError(f"ReadFile failed: winerr={ctypes.get_last_error()}")
+            return self._read_buf.raw[: got.value]
+
+        self.k32.ResetEvent(self._rx_evt)
+        ov = self.OVERLAPPED()
+        ov.hEvent = self._rx_evt
+        ok = self.k32.ReadFile(h, self._read_buf, n, ctypes.byref(got), ctypes.byref(ov))
+        if ok:
+            return self._read_buf.raw[: got.value]
+        err = ctypes.get_last_error()
+        if err != self.ERROR_IO_PENDING:
+            raise OSError(f"ReadFile failed: winerr={err}")
+        wait = self.k32.WaitForSingleObject(self._rx_evt, self.read_timeout_ms + 50)
+        if wait == self.WAIT_OBJECT_0:
+            if not self.k32.GetOverlappedResult(h, ctypes.byref(ov), ctypes.byref(got), False):
+                err2 = ctypes.get_last_error()
+                if err2 == self.ERROR_OPERATION_ABORTED and self._closed:
+                    return b""
+                raise OSError(f"ReadFile overlapped failed: winerr={err2}")
+            return self._read_buf.raw[: got.value]
+        if wait == self.WAIT_TIMEOUT:
+            self.k32.CancelIoEx(h, ctypes.byref(ov))
+            if self.k32.GetOverlappedResult(h, ctypes.byref(ov), ctypes.byref(got), True):
+                return self._read_buf.raw[: got.value]
+            err2 = ctypes.get_last_error()
+            if err2 == self.ERROR_OPERATION_ABORTED:
+                return b""
+            raise OSError(f"ReadFile cancel failed: winerr={err2}")
+        raise OSError(f"WaitForSingleObject(rx) failed: wait={wait} winerr={ctypes.get_last_error()}")
 
     def write(self, data: bytes) -> int:
-        sent = wintypes.DWORD(0)
-        ok = self.k32.WriteFile(self.h, data, len(data), ctypes.byref(sent), None)
-        if not ok:
-            raise OSError(f"WriteFile failed: winerr={ctypes.get_last_error()}")
-        return sent.value
+        with self._tx_lock:
+            h = self.h
+            if not h or self._closed:
+                raise OSError("Serial port is closed")
+            sent = wintypes.DWORD(0)
+            if not self.overlapped:
+                ok = self.k32.WriteFile(h, data, len(data), ctypes.byref(sent), None)
+                if not ok:
+                    raise OSError(f"WriteFile failed: winerr={ctypes.get_last_error()}")
+                return sent.value
+
+            self.k32.ResetEvent(self._tx_evt)
+            ov = self.OVERLAPPED()
+            ov.hEvent = self._tx_evt
+            ok = self.k32.WriteFile(h, data, len(data), ctypes.byref(sent), ctypes.byref(ov))
+            if ok:
+                return sent.value
+            err = ctypes.get_last_error()
+            if err != self.ERROR_IO_PENDING:
+                raise OSError(f"WriteFile failed: winerr={err}")
+            wait = self.k32.WaitForSingleObject(self._tx_evt, 500)
+            if wait == self.WAIT_OBJECT_0:
+                if not self.k32.GetOverlappedResult(h, ctypes.byref(ov), ctypes.byref(sent), False):
+                    raise OSError(f"WriteFile overlapped failed: winerr={ctypes.get_last_error()}")
+                return sent.value
+            self.k32.CancelIoEx(h, ctypes.byref(ov))
+            self.k32.GetOverlappedResult(h, ctypes.byref(ov), ctypes.byref(sent), True)
+            raise OSError(f"WriteFile timed out (wait={wait})")
 
     def close(self) -> None:
-        if getattr(self, "h", None):
-            self.k32.CloseHandle(self.h)
-            self.h = None
+        with self._close_lock:
+            self._closed = True
+            h = getattr(self, "h", None)
+            if h:
+                if self.overlapped:
+                    try:
+                        self.k32.CancelIoEx(h, None)
+                    except Exception:
+                        pass
+                self.k32.CloseHandle(h)
+                self.h = None
+            for attr in ("_rx_evt", "_tx_evt"):
+                ev = getattr(self, attr, None)
+                if ev:
+                    self.k32.CloseHandle(ev)
+                    setattr(self, attr, None)
 
 
 def main() -> int:
